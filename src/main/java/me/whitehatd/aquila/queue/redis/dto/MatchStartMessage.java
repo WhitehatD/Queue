@@ -1,0 +1,17 @@
+package me.whitehatd.aquila.queue.redis.dto;
+
+import lombok.Data;
+import java.util.List;
+import java.util.Map;
+
+@Data
+public class MatchStartMessage {
+    private List<String> teamA;
+    private List<String> teamB;
+    private boolean ranked;
+    private String matchType;
+    private String tournamentId;
+    private String arenaId;
+    private String matchScheduledTime;
+    private Map<String, Object> extraSettings;
+}
