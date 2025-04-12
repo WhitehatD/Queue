@@ -51,7 +51,6 @@ public class RedisQueuePublisher {
 
         try (Jedis jedis = jedisPool.getResource()) {
             jedis.publish("arena.match.start", json);
-            log.info("Published MatchStartMessage: " + json);
         } catch (Exception e) {
             log.severe("Failed to publish match start message: " + e.getMessage());
             e.printStackTrace();

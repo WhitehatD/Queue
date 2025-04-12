@@ -8,9 +8,11 @@ import co.aikar.commands.annotation.Subcommand;
 import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.util.Services;
 import gg.supervisor.util.chat.Text;
-import me.whitehatd.aquila.queue.bridge.match.MatchType;
+import me.whitehatd.aquila.queue.QueuePlugin;
+import me.whitehatd.aquila.queue.manager.GamemodeManager;
 import me.whitehatd.aquila.queue.manager.QueueManager;
-import me.whitehatd.aquila.queue.menu.QueueMainMenu;
+import me.whitehatd.aquila.queue.menu.GamemodeMenu;
+import me.whitehatd.aquila.queue.menu.QueueInfoMenu;
 import org.bukkit.entity.Player;
 
 @Component
@@ -23,8 +25,20 @@ public class QueueCommand extends BaseCommand {
 
     @Default
     public void onDefault(Player player) {
-        // Open the queue menu
-        new QueueMainMenu(player).open();
+        QueueManager queueManager = Services.loadIfPresent(QueueManager.class);
+
+        // Check if player is in queue first
+        if (queueManager.isInQueue(player.getUniqueId())) {
+            // Open queue info menu directly if player is in queue
+            new QueueInfoMenu(player,
+                    queueManager,
+                    Services.loadIfPresent(GamemodeManager.class),
+                    Services.loadIfPresent(QueuePlugin.class))
+                    .open();
+        } else {
+            // Otherwise show gamemode selection menu
+            new GamemodeMenu(player).open();
+        }
     }
 
     @Subcommand("leave")

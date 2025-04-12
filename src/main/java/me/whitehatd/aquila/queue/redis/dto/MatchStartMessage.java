@@ -13,5 +13,6 @@ public class MatchStartMessage {
     private String tournamentId;
     private String arenaId;
     private long matchScheduledTime;
+    private Map<Integer, String> loadout;
     private Map<String, Object> extraSettings;
 }

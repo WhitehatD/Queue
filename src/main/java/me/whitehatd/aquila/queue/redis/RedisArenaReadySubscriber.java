@@ -24,7 +24,6 @@ public class RedisArenaReadySubscriber extends JedisPubSub {
         if (!"arena.ready".equals(channel)) return;
         try {
             ArenaReadyMessage readyMsg = SupervisorLoader.GSON.fromJson(message, ArenaReadyMessage.class);
-            log.info("Queue plugin received arena.ready message: " + message);
 
             ByteArrayDataOutput out = ByteStreams.newDataOutput();
             out.writeUTF("Connect");

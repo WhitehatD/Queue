@@ -5,7 +5,9 @@ import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.loader.SupervisorLoader;
 import gg.supervisor.core.repository.sql.DatabaseConfig;
 import gg.supervisor.core.util.Services;
+import me.whitehatd.aquila.queue.bridge.gamemode.GamemodeRepository;
 import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
+import me.whitehatd.aquila.queue.manager.GamemodeManager;
 import me.whitehatd.aquila.queue.manager.QueueManager;
 import me.whitehatd.aquila.queue.redis.RedisArenaReadySubscriber;
 import me.whitehatd.aquila.queue.redis.RedisQueuePublisher;
@@ -46,8 +48,13 @@ public class QueuePlugin extends JavaPlugin {
 
         SupervisorLoader.register(this, commandManager, queuePublisher);
 
-        queueManager = new QueueManager(queuePublisher, Services.loadIfPresent(PlayerRepository.class), this);
+        queueManager = new QueueManager(
+                Services.loadIfPresent(PlayerRepository.class), queuePublisher);
         Services.register(QueueManager.class, queueManager);
+
+        Services.loadIfPresent(GamemodeManager.class).loadGamemodes(queueManager);
+        Services.loadIfPresent(QueueManager.class).initialize(Services.loadIfPresent(GamemodeManager.class));
+
 
         getLogger().info("Queue Plugin enabled.");
     }
