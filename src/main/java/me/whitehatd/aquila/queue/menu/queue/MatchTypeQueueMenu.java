@@ -1,4 +1,4 @@
-package me.whitehatd.aquila.queue.menu;
+package me.whitehatd.aquila.queue.menu.queue;
 
 import gg.supervisor.core.util.Services;
 import gg.supervisor.menu.entities.InteractionModifier;
@@ -31,7 +31,7 @@ public class MatchTypeQueueMenu extends PersonalizedMenu {
     private final Gamemode selectedGamemode;
 
     public MatchTypeQueueMenu(Player player, QueuePlugin plugin, Gamemode selectedGamemode) {
-        super(player, 5, Text.translate("&6Select Match Type"), InteractionModifier.VALUES);
+        super(player, 6, Text.translate("&5Select Match Type"), InteractionModifier.VALUES);
         this.plugin = plugin;
         this.gamemodeManager = Services.loadIfPresent(GamemodeManager.class);
         this.queueManager = Services.loadIfPresent(QueueManager.class);
@@ -41,9 +41,10 @@ public class MatchTypeQueueMenu extends PersonalizedMenu {
         getDecorator().decorate(new SchemaBuilder()
                 .add("         ")
                 .add(" 1 2 3 4 ")
-                .add("   r b   ")
                 .add("         ")
-                .add("    c    ")
+                .add("    r    ")
+                .add("         ")
+                .add("        b")
                 .build());
 
         redraw();
@@ -62,10 +63,12 @@ public class MatchTypeQueueMenu extends PersonalizedMenu {
     @Override
     public void redraw() {
         // Add match type options
-        getDecorator().add('1', createMatchTypeItem(MatchType.ONE_VS_ONE, MatchType.ONE_VS_ONE.getMaterial()));
-        getDecorator().add('2', createMatchTypeItem(MatchType.TWO_VS_TWO, MatchType.TWO_VS_TWO.getMaterial()));
-        getDecorator().add('3', createMatchTypeItem(MatchType.THREE_VS_THREE, MatchType.THREE_VS_THREE.getMaterial()));
-        getDecorator().add('4', createMatchTypeItem(MatchType.FOUR_VS_FOUR, MatchType.FOUR_VS_FOUR.getMaterial()));
+        getDecorator().add('1', createMatchTypeItem(MatchType.ONE_VS_ONE));
+        getDecorator().add('2', createMatchTypeItem(MatchType.TWO_VS_TWO));
+        getDecorator().add('3', createMatchTypeItem(MatchType.THREE_VS_THREE));
+        getDecorator().add('4', createMatchTypeItem(MatchType.FOUR_VS_FOUR));
+
+        getDecorator().set(' ', ItemBuilder.from(Material.GRAY_STAINED_GLASS_PANE).menuItem());
 
         // Add ranked toggle button
         getDecorator().add('r', ItemBuilder.from(ranked ? Material.GOLDEN_HELMET : Material.LEATHER_HELMET)
@@ -81,7 +84,7 @@ public class MatchTypeQueueMenu extends PersonalizedMenu {
                 }));
 
         // Add back button
-        getDecorator().add('b', ItemBuilder.from(Material.ARROW)
+        getDecorator().add('b', ItemBuilder.from(Material.BARRIER)
                 .name("&cBack")
                 .lore(List.of(Text.translate("&7Return to gamemode selection")))
                 .menuItem(event -> {
@@ -90,16 +93,9 @@ public class MatchTypeQueueMenu extends PersonalizedMenu {
                     new GamemodeMenu(getPlayer()).open();
                 }));
 
-        // Add close button
-        getDecorator().add('c', ItemBuilder.from(Material.BARRIER)
-                .name("&cClose Menu")
-                .menuItem(event -> {
-                    cancelRefreshTask();
-                    close(getPlayer());
-                }));
     }
 
-    private MenuItem createMatchTypeItem(MatchType matchType, Material material) {
+    private MenuItem createMatchTypeItem(MatchType matchType) {
         List<String> lore = new ArrayList<>();
         lore.add("&7Queue Type: " + (ranked ? "&6Ranked" : "&7Unranked"));
         lore.add("");
@@ -115,15 +111,15 @@ public class MatchTypeQueueMenu extends PersonalizedMenu {
         lore.add("");
         lore.add("&eClick to join queue");
 
-        return ItemBuilder.from(material)
-                .name("&a" + formatMatchTypeName(matchType))
+        return ItemBuilder.from(matchType.getMaterial())
+                .name("&a" + matchType.getName())
                 .lore(lore.stream().map(Text::translate).toList())
                 .menuItem(event -> {
 
                     // Check if matchType is supported by the gamemode
                     if (!selectedGamemode.getAvailableMatchTypes().contains(matchType)) {
                         getPlayer().sendMessage(Text.translate("&cThis gamemode does not support " +
-                                formatMatchTypeName(matchType)));
+                                matchType.getName()));
                         return;
                     }
 
@@ -136,7 +132,7 @@ public class MatchTypeQueueMenu extends PersonalizedMenu {
 
                     if (joined) {
                         getPlayer().sendMessage(Text.translate("&aJoined queue for " +
-                                formatMatchTypeName(matchType) +
+                                matchType.getName() +
                                 (ranked ? " (Ranked)" : " (Unranked)")));
 
                         cancelRefreshTask();
@@ -146,10 +142,6 @@ public class MatchTypeQueueMenu extends PersonalizedMenu {
                         getPlayer().sendMessage(Text.translate("&cFailed to join queue"));
                     }
                 });
-    }
-
-    private String formatMatchTypeName(MatchType matchType) {
-        return matchType.name().replace("_", " ");
     }
 
     private void cancelRefreshTask() {

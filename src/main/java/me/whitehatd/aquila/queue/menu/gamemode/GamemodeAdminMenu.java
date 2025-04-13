@@ -1,4 +1,4 @@
-package me.whitehatd.aquila.queue.menu;
+package me.whitehatd.aquila.queue.menu.gamemode;
 
 import gg.supervisor.core.util.Services;
 import gg.supervisor.menu.entities.InteractionModifier;
@@ -18,7 +18,6 @@ import org.bukkit.entity.Player;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Collectors;
 
 public class GamemodeAdminMenu extends PersonalizedMenu {
 
@@ -26,7 +25,7 @@ public class GamemodeAdminMenu extends PersonalizedMenu {
     private final Player player;
 
     public GamemodeAdminMenu(Player player) {
-        super(player, 4, Text.translate("&6Gamemode Administration"), InteractionModifier.VALUES);
+        super(player, 4, Text.translate("&5Gamemode Administration"), InteractionModifier.VALUES);
         this.player = player;
         this.gamemodeManager = Services.loadIfPresent(GamemodeManager.class);
         

@@ -1,7 +1,9 @@
 package me.whitehatd.aquila.queue.bridge.player;
 
+import gg.supervisor.core.loader.SupervisorLoader;
 import lombok.Data;
 import me.whitehatd.aquila.queue.bridge.match.ArmorSlot;
+import org.bukkit.inventory.ItemStack;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -62,4 +64,61 @@ public class PlayerData {
     private int matchesLost = 0;
     private int currentWinStreak = 0;
     private int currentLossStreak = 0;
+
+    private Map<String, Map<Integer, String>> gamemodeLoadouts = new HashMap<>();
+
+    /**
+     * Returns the loadout for the specified gamemode as a mapping from slot to ItemStack.
+     * If no loadout is found, returns null.
+     */
+    public Map<Integer, ItemStack> getLoadout(String gamemodeId) {
+        Map<Integer, String> jsonLoadout = gamemodeLoadouts.get(gamemodeId);
+        if (jsonLoadout == null) return null;
+        Map<Integer, ItemStack> loadout = new HashMap<>();
+        for (Map.Entry<Integer, String> entry : jsonLoadout.entrySet()) {
+            loadout.put(entry.getKey(), SupervisorLoader.GSON.fromJson(entry.getValue(), ItemStack.class));
+        }
+        return loadout;
+    }
+
+    public Map<Integer, String> getLoadoutRaw(String gamemodeId) {
+        return gamemodeLoadouts.get(gamemodeId);
+    }
+
+    /**
+     * Sets the loadout for the specified gamemode from a mapping of slot to ItemStack.
+     * All ItemStacks are serialized internally as JSON.
+     */
+    public void setLoadout(String gamemodeId, Map<Integer, ItemStack> loadout) {
+        Map<Integer, String> jsonLoadout = new HashMap<>();
+        for (Map.Entry<Integer, ItemStack> entry : loadout.entrySet()) {
+            jsonLoadout.put(entry.getKey(), SupervisorLoader.GSON.toJson(entry.getValue(), ItemStack.class));
+        }
+        gamemodeLoadouts.put(gamemodeId, jsonLoadout);
+    }
+
+    /**
+     * Adds or updates a single loadout item for the specified gamemode.
+     */
+    public void addLoadoutItem(String gamemodeId, int slot, ItemStack item) {
+        Map<Integer, String> jsonLoadout = gamemodeLoadouts.computeIfAbsent(gamemodeId, k -> new HashMap<>());
+        jsonLoadout.put(slot, SupervisorLoader.GSON.toJson(item, ItemStack.class));
+    }
+
+    /**
+     * Retrieves a single loadout item for the given gamemode and slot.
+     */
+    public ItemStack getLoadoutItem(String gamemodeId, int slot) {
+        Map<Integer, String> jsonLoadout = gamemodeLoadouts.get(gamemodeId);
+        if (jsonLoadout == null || !jsonLoadout.containsKey(slot))
+            return null;
+        return SupervisorLoader.GSON.fromJson(jsonLoadout.get(slot), ItemStack.class);
+    }
+
+    /**
+     * Removes the loadout for the given gamemode.
+     */
+    public void removeLoadout(String gamemodeId) {
+        gamemodeLoadouts.remove(gamemodeId);
+    }
 }

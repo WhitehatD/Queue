@@ -21,6 +21,9 @@ public class Gamemode {
     private long createdAt;
     private long lastUpdated;
     private boolean enabled = false;
+    private String iconJson;
+    private String description = "No description provided";
+
 
     // Match types this gamemode supports
     private Set<MatchType> availableMatchTypes = new HashSet<>();

@@ -1,9 +1,7 @@
-package me.whitehatd.aquila.queue.menu;
+package me.whitehatd.aquila.queue.menu.gamemode;
 
-import gg.supervisor.core.loader.SupervisorLoader;
 import gg.supervisor.core.util.Services;
 import gg.supervisor.menu.entities.InteractionModifier;
-import gg.supervisor.menu.guis.builder.SchemaBuilder;
 import gg.supervisor.menu.guis.impl.PersonalizedMenu;
 import gg.supervisor.menu.builder.ItemBuilder;
 import gg.supervisor.util.chat.Text;
@@ -11,11 +9,8 @@ import me.whitehatd.aquila.queue.bridge.gamemode.Gamemode;
 import me.whitehatd.aquila.queue.manager.GamemodeManager;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
-import org.bukkit.event.inventory.ClickType;
-import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.ItemStack;
 
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
@@ -32,7 +27,7 @@ public class GamemodeLoadoutMenu extends PersonalizedMenu {
     private final int[] armorSlots = {1, 3, 5, 7}; // helmet, chestplate, leggings, boots
 
     public GamemodeLoadoutMenu(Player player, Gamemode gamemode) {
-        super(player, 6, Text.translate("&6Edit Loadout: " + gamemode.getName()),
+        super(player, 6, Text.translate("&5Edit Loadout: " + gamemode.getName()),
                 Set.of(
                         InteractionModifier.PREVENT_ITEM_SWAP,
                         InteractionModifier.PREVENT_OTHER_ACTIONS,
@@ -136,7 +131,6 @@ public class GamemodeLoadoutMenu extends PersonalizedMenu {
             }
         }
 
-        // Save armor items (stored at slots 36-39 in the loadout)
         for (int i = 0; i < 4; i++) {
             ItemStack item = getInventory().getItem(armorSlots[i]);
             if (item != null && item.getType() != Material.AIR &&

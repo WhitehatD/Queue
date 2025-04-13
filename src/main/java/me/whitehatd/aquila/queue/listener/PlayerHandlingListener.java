@@ -7,26 +7,26 @@ import me.whitehatd.aquila.queue.manager.QueueManager;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.UUID;
 
 @Slf4j
 @Component
-public class PlayerQueueListener implements Listener {
+public class PlayerHandlingListener implements Listener {
 
     @EventHandler(priority = EventPriority.NORMAL)
-    public void onPlayerJoin(PlayerJoinEvent event) {
+    public void onPlayerJoin(AsyncPlayerPreLoginEvent event) {
         QueueManager queueManager = Services.loadIfPresent(QueueManager.class);
 
-        UUID playerId = event.getPlayer().getUniqueId();
+        UUID playerId = event.getUniqueId();
         
         // Preload player's ELO into cache
         queueManager.getPlayerElo(playerId);
-        log.debug("Cached ELO for player {}", event.getPlayer().getName());
+        log.debug("Cached player {}", event.getName());
     }
 
     @EventHandler(priority = EventPriority.HIGH)

@@ -11,8 +11,8 @@ import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.QueuePlugin;
 import me.whitehatd.aquila.queue.manager.GamemodeManager;
 import me.whitehatd.aquila.queue.manager.QueueManager;
-import me.whitehatd.aquila.queue.menu.GamemodeMenu;
-import me.whitehatd.aquila.queue.menu.QueueInfoMenu;
+import me.whitehatd.aquila.queue.menu.queue.GamemodeMenu;
+import me.whitehatd.aquila.queue.menu.queue.QueueInfoMenu;
 import org.bukkit.entity.Player;
 
 @Component

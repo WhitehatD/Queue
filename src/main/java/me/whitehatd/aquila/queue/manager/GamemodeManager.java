@@ -5,9 +5,12 @@ import gg.supervisor.core.util.Services;
 import lombok.extern.java.Log;
 import me.whitehatd.aquila.queue.bridge.gamemode.Gamemode;
 import me.whitehatd.aquila.queue.bridge.gamemode.GamemodeRepository;
+import me.whitehatd.aquila.queue.bridge.player.PlayerData;
+import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import org.bukkit.entity.Player;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Log
@@ -130,6 +133,20 @@ public class GamemodeManager {
 
             // Remove any active queues for this gamemode
             queueManager.removeGamemodeQueues(gamemodeId);
+
+            CompletableFuture.runAsync(() -> {
+                        PlayerRepository playerRepository = Services.loadIfPresent(PlayerRepository.class);
+                        Collection<String> keys = playerRepository.keys();
+                        for (String key : keys) {
+                            PlayerData playerData = playerRepository.find(key);
+                            playerData.removeLoadout(gamemodeId);
+                            playerRepository.save(key, playerData);
+
+                        }
+
+                        log.info("Removed associated kits from all players.");
+                    });
+
 
             log.info("Deleted gamemode: " + (removed != null ? removed.getName() : "unknown") +
                     " (ID: " + gamemodeId + ")");

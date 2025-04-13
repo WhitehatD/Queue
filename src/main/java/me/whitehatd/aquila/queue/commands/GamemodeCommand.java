@@ -4,15 +4,14 @@ import co.aikar.commands.BaseCommand;
 import co.aikar.commands.PaperCommandManager;
 import co.aikar.commands.annotation.*;
 import gg.supervisor.core.annotation.Component;
-import gg.supervisor.core.util.Services;
 import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.manager.GamemodeManager;
-import me.whitehatd.aquila.queue.menu.GamemodeAdminMenu;
+import me.whitehatd.aquila.queue.menu.gamemode.GamemodeAdminMenu;
 import org.bukkit.entity.Player;
 
 @Component
 @CommandAlias("gamemode|gm")
-@CommandPermission("aquila.gamemode")
+@CommandPermission("aquila.admin")
 public class GamemodeCommand extends BaseCommand {
 
     private final GamemodeManager gamemodeManager;

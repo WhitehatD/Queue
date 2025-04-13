@@ -1,7 +1,7 @@
-package me.whitehatd.aquila.queue.menu;
+package me.whitehatd.aquila.queue.menu.queue;
 
-import gg.supervisor.core.util.Services;
 import gg.supervisor.menu.entities.InteractionModifier;
+import gg.supervisor.menu.guis.builder.SchemaBuilder;
 import gg.supervisor.menu.guis.impl.PersonalizedMenu;
 import gg.supervisor.menu.builder.ItemBuilder;
 import gg.supervisor.util.chat.Text;
@@ -27,10 +27,18 @@ public class QueueInfoMenu extends PersonalizedMenu {
     private BukkitTask updateTask;
 
     public QueueInfoMenu(Player player, QueueManager queueManager, GamemodeManager gamemodeManager, QueuePlugin plugin) {
-        super(player, 3, Text.translate("&6Queue Information"), InteractionModifier.VALUES);
+        super(player, 5, Text.translate("&5Queue Information"), InteractionModifier.VALUES);
         this.queueManager = queueManager;
         this.gamemodeManager = gamemodeManager;
         this.plugin = plugin;
+
+        getDecorator().decorate(new SchemaBuilder()
+                .add("         ")
+                .add("    a    ")
+                .add("         ")
+                .add("    b    ")
+                .add("         ")
+                .build());
 
         redraw();
         startUpdateTask();
@@ -50,9 +58,11 @@ public class QueueInfoMenu extends PersonalizedMenu {
 
         UUID playerId = getPlayer().getUniqueId();
 
+        getDecorator().set(' ', ItemBuilder.from(Material.GRAY_STAINED_GLASS_PANE).menuItem());
+
         if (!queueManager.isInQueue(playerId)) {
             // Player is not in queue anymore
-            setItem(1, 5, ItemBuilder.from(Material.BARRIER)
+            getDecorator().set('a', ItemBuilder.from(Material.BARRIER)
                 .name("&cNot in Queue")
                 .lore(List.of(Text.translate("&7You are not currently in a queue")))
                 .build());
@@ -73,7 +83,7 @@ public class QueueInfoMenu extends PersonalizedMenu {
         // Queue info
         List<String> lore = new ArrayList<>();
         lore.add("&7Queue Type: &e" + (queueKey.isRanked() ? "Ranked" : "Unranked"));
-        lore.add("&7Match Type: &e" + queueKey.getMatchType().name().replace("_", " "));
+        lore.add("&7Match Type: &e" + queueKey.getMatchType().getName());
         lore.add("&7Gamemode: &e" + (gamemode != null ? gamemode.getName() : "Unknown"));
         lore.add("");
         lore.add("&7Time in Queue: &e" + minutes + "m " + seconds + "s");
@@ -91,13 +101,13 @@ public class QueueInfoMenu extends PersonalizedMenu {
             lore.add("&7increase the longer you wait");
         }
 
-        setItem(1, 5, ItemBuilder.from(Material.COMPASS)
+        getDecorator().set('a', ItemBuilder.from(Material.COMPASS)
             .name("&6Searching for Match")
             .lore(lore.stream().map(Text::translate).toList())
             .build());
 
         // Leave queue button
-        setItem(2, 5, ItemBuilder.from(Material.BARRIER)
+        getDecorator().set('b', ItemBuilder.from(Material.BARRIER)
                 .name("&cLeave Queue")
                 .lore(List.of(Text.translate("&7Click to leave the current queue")))
                 .menuItem(event -> {

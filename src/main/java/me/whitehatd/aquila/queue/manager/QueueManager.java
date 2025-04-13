@@ -10,6 +10,7 @@ import me.whitehatd.aquila.queue.bridge.player.PlayerData;
 import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import me.whitehatd.aquila.queue.redis.RedisQueuePublisher;
 import me.whitehatd.aquila.queue.redis.dto.MatchStartMessage;
+import org.bukkit.inventory.ItemStack;
 
 import java.util.*;
 import java.util.concurrent.*;
@@ -109,7 +110,7 @@ public class QueueManager {
             }
         }
 
-        log.info("Removed {} queues for gamemode ID: {}", keysToRemove.size(), gamemodeId);
+        log.info("Removed {} queues for gamemode: {}", keysToRemove.size(), gamemodeManager.getGamemode(gamemodeId).getName());
     }
 
     /**
@@ -143,7 +144,6 @@ public class QueueManager {
             playerEloRangeCache.put(playerId, initialEloRange);
         }
 
-        log.info("Player {} added to queue: {}", playerId, key);
         return true;
     }
 
@@ -167,7 +167,6 @@ public class QueueManager {
         playerQueue.remove(playerId);
         playerEloRangeCache.remove(playerId);
 
-        log.info("Player {} removed from queue: {}", playerId, key);
         return removed;
     }
 
@@ -270,19 +269,32 @@ public class QueueManager {
 
             // Add gamemode settings
             Gamemode gamemode = gamemodeManager.getGamemode(key.getGamemodeId());
-            message.setLoadout(gamemode.getLoadoutData());
-            if (gamemode != null) {
-                Map<String, Object> extraSettings = new HashMap<>(gamemode.getGameRules());
-                extraSettings.put("gamemodeId", gamemode.getId());
-                extraSettings.put("gamemodeName", gamemode.getName());
-                extraSettings.put("loadoutData", gamemode.getLoadoutData());
-                message.setExtraSettings(extraSettings);
-            }
+
+            List<String> allPlayers = new ArrayList<>();
+            allPlayers.addAll(teamAStr);
+            allPlayers.addAll(teamBStr);
+
+            Map<String, Map<Integer, String>> loadouts = new HashMap<>();
+
+            allPlayers.forEach(playerId -> {
+                Map<Integer, String> playerLoadout = playerRepository.find(playerId).getLoadoutRaw(gamemode.getId());
+                if(playerLoadout != null) {
+                    loadouts.put(playerId, playerLoadout);
+                } else {
+                    loadouts.put(playerId, gamemode.getLoadoutData());
+                }
+            });
+
+            message.setLoadouts(loadouts);
+
+            Map<String, Object> extraSettings = new HashMap<>(gamemode.getGameRules());
+            extraSettings.put("gamemodeId", gamemode.getId());
+            message.setExtraSettings(extraSettings);
 
             // Publish match start message
             redisPublisher.sendMatchStart(message);
             log.info("Created match between teams: {} vs {} (Gamemode: {})",
-                    teamAStr, teamBStr, gamemode != null ? gamemode.getName() : "unknown");
+                    teamAStr, teamBStr, gamemode.getName());
         });
     }
 
@@ -297,7 +309,11 @@ public class QueueManager {
 
         // Fetch from repository
         PlayerData data = playerRepository.find(playerId.toString());
-        int elo = data != null ? data.getElo() : 1000; // Default to 1000
+        if(data == null) {
+            data = new PlayerData(playerId);
+            playerRepository.save(playerId.toString(), data);
+        }
+        int elo = data.getElo();
 
         // Cache the value
         playerEloCache.put(playerId, elo);
