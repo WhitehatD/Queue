@@ -11,7 +11,8 @@ public class MatchStartMessage {
     private boolean ranked;
     private String matchType;
     private String tournamentId;
-    private String arenaId;
+    private String arenaName;
+    private String gamemodeId;
     private long matchScheduledTime;
     private Map<String, Map<Integer, String>> loadouts;
     private Map<String, Object> extraSettings;

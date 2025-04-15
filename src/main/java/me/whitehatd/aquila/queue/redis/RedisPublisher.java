@@ -1,27 +1,21 @@
 // RedisQueuePublisher.java
 package me.whitehatd.aquila.queue.redis;
 
-import com.google.common.io.ByteArrayDataOutput;
-import com.google.common.io.ByteStreams;
 import gg.supervisor.core.loader.SupervisorLoader;
-import gg.supervisor.core.util.Services;
+import lombok.Getter;
 import lombok.extern.java.Log;
-import me.whitehatd.aquila.queue.QueuePlugin;
+import lombok.extern.slf4j.Slf4j;
 import me.whitehatd.aquila.queue.redis.dto.MatchStartMessage;
-import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 import redis.clients.jedis.JedisPoolConfig;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-@Log
-public class RedisQueuePublisher {
+@Slf4j
+@Getter
+public class RedisPublisher {
 
     private final JedisPool jedisPool;
     private final ExecutorService executorService;
@@ -33,7 +27,7 @@ public class RedisQueuePublisher {
      * @param port     The Redis port (e.g., 6379).
      * @param password The Redis password.
      */
-    public RedisQueuePublisher(String host, int port, String password) {
+    public RedisPublisher(String host, int port, String password) {
         this.executorService = Executors.newCachedThreadPool();
 
         JedisPoolConfig poolConfig = new JedisPoolConfig();
@@ -52,7 +46,17 @@ public class RedisQueuePublisher {
         try (Jedis jedis = jedisPool.getResource()) {
             jedis.publish("arena.match.start", json);
         } catch (Exception e) {
-            log.severe("Failed to publish match start message: " + e.getMessage());
+            log.warn("Failed to publish match start message: {}", e.getMessage());
+            e.printStackTrace();
+        }
+    }
+
+    public void publishSpectateRequest(SpectateDTO dto) {
+        String json = SupervisorLoader.GSON.toJson(dto);
+        try (Jedis jedis = jedisPool.getResource()) {
+            jedis.publish("arena.match.spectate", json);
+        } catch (Exception e) {
+            log.warn("Failed to publish spectate request: {}", e.getMessage());
             e.printStackTrace();
         }
     }

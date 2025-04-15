@@ -8,9 +8,8 @@ import me.whitehatd.aquila.queue.bridge.gamemode.Gamemode;
 import me.whitehatd.aquila.queue.bridge.match.MatchType;
 import me.whitehatd.aquila.queue.bridge.player.PlayerData;
 import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
-import me.whitehatd.aquila.queue.redis.RedisQueuePublisher;
+import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import me.whitehatd.aquila.queue.redis.dto.MatchStartMessage;
-import org.bukkit.inventory.ItemStack;
 
 import java.util.*;
 import java.util.concurrent.*;
@@ -20,7 +19,7 @@ import java.util.concurrent.*;
 public class QueueManager {
 
     private final PlayerRepository playerRepository;
-    private final RedisQueuePublisher redisPublisher;
+    private final RedisPublisher redisPublisher;
     private final ExecutorService queueProcessorExecutor;
     private final ScheduledExecutorService scheduledExecutor;
 
@@ -36,7 +35,7 @@ public class QueueManager {
     private GamemodeManager gamemodeManager;
 
     public QueueManager(PlayerRepository playerRepository,
-                        RedisQueuePublisher redisPublisher) {
+                        RedisPublisher redisPublisher) {
         this.playerRepository = playerRepository;
         this.redisPublisher = redisPublisher;
         this.queueProcessorExecutor = Executors.newCachedThreadPool();
@@ -284,18 +283,67 @@ public class QueueManager {
                     loadouts.put(playerId, gamemode.getLoadoutData());
                 }
             });
-
             message.setLoadouts(loadouts);
 
-            Map<String, Object> extraSettings = new HashMap<>(gamemode.getGameRules());
-            extraSettings.put("gamemodeId", gamemode.getId());
-            message.setExtraSettings(extraSettings);
+            message.setArenaName(getRandomString(gamemode.getArenas()));
+            message.setGamemodeId(gamemode.getId());
+
+            //space for extra settings
 
             // Publish match start message
             redisPublisher.sendMatchStart(message);
             log.info("Created match between teams: {} vs {} (Gamemode: {})",
                     teamAStr, teamBStr, gamemode.getName());
         });
+    }
+
+    public boolean createPartyMatch(List<UUID> teamA, List<UUID> teamB, String gamemodeId) {
+        queueProcessorExecutor.submit(() -> {
+            MatchStartMessage message = new MatchStartMessage();
+            List<String> teamAStr = teamA.stream().map(UUID::toString).toList();
+            List<String> teamBStr = teamB.stream().map(UUID::toString).toList();
+            message.setTeamA(teamAStr);
+            message.setTeamB(teamBStr);
+            message.setRanked(false); // Party duels are unranked.
+            message.setMatchType(MatchType.PARTY_VS_PARTY.toString());
+            message.setMatchScheduledTime(System.currentTimeMillis());
+            message.setGamemodeId(gamemodeId);
+
+            List<String> allPlayers = new ArrayList<>();
+            allPlayers.addAll(teamAStr);
+            allPlayers.addAll(teamBStr);
+
+            Map<String, Map<Integer, String>> loadouts = new HashMap<>();
+
+            // Add gamemode settings
+            Gamemode gamemode = gamemodeManager.getGamemode(gamemodeId);
+
+            allPlayers.forEach(playerId -> {
+                Map<Integer, String> playerLoadout = playerRepository.find(playerId).getLoadoutRaw(gamemode.getId());
+                if(playerLoadout != null) {
+                    loadouts.put(playerId, playerLoadout);
+                } else {
+                    loadouts.put(playerId, gamemode.getLoadoutData());
+                }
+            });
+            message.setLoadouts(loadouts);
+
+            message.setArenaName(getRandomString(gamemode.getArenas()));
+            message.setGamemodeId(gamemode.getId());
+
+            redisPublisher.sendMatchStart(message);
+            log.info("Created party duel match between {} and {} (Gamemode: {})", teamAStr, teamBStr, gamemodeManager.getGamemode(gamemodeId).getName());
+        });
+        return true;
+    }
+
+
+    public String getRandomString(List<String> list) {
+        if (list == null || list.isEmpty()) {
+            throw new IllegalArgumentException("List must not be null or empty");
+        }
+        int randomIndex = ThreadLocalRandom.current().nextInt(list.size());
+        return list.get(randomIndex);
     }
 
     /**

@@ -7,11 +7,12 @@ import me.whitehatd.aquila.queue.bridge.gamemode.Gamemode;
 import me.whitehatd.aquila.queue.bridge.gamemode.GamemodeRepository;
 import me.whitehatd.aquila.queue.bridge.player.PlayerData;
 import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
+import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import org.bukkit.entity.Player;
+import redis.clients.jedis.Jedis;
 
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.*;
 
 @Log
 @Component
@@ -20,11 +21,42 @@ public class GamemodeManager {
     private final GamemodeRepository gamemodeRepository;
     private final Map<String, Gamemode> gamemodeCache;
     private QueueManager queueManager;
+    private final ExecutorService queueProcessorExecutor;
+    private final ScheduledExecutorService scheduledExecutor;
 
     public GamemodeManager(GamemodeRepository gamemodeRepository) {
         this.gamemodeRepository = gamemodeRepository;
 
         this.gamemodeCache = new ConcurrentHashMap<>();
+
+        this.queueProcessorExecutor = Executors.newCachedThreadPool();
+        this.scheduledExecutor = Executors.newScheduledThreadPool(1);
+    }
+
+    private void refreshGamemodeArenas() {
+        RedisPublisher publisher = Services.loadIfPresent(RedisPublisher.class);
+
+        List<String> availableArenas;
+
+        try (Jedis jedis = publisher.getJedisPool().getResource()) {
+            availableArenas = jedis.lrange("availableArenas", 0, -1);
+        } catch (Exception e) {
+            availableArenas = new ArrayList<>();
+        }
+        for (Gamemode gamemode : gamemodeCache.values()) {
+            List<String> purgedArenas =
+                    gamemode.getArenas().stream()
+                            .filter(availableArenas::contains)
+                            .collect(ArrayList::new, ArrayList::add, ArrayList::addAll);
+
+            gamemode.setArenas(purgedArenas);
+
+            if(gamemode.isEnabled() && gamemode.getArenas().isEmpty()) {
+                log.warning("Gamemode " + gamemode.getName() + " doesn't have any arenas available. Disabling.");
+                gamemode.setEnabled(false);
+                updateGamemode(gamemode);
+            }
+        }
     }
 
     /**
@@ -38,21 +70,49 @@ public class GamemodeManager {
         }
 
         try {
-            Collection<Gamemode> gamemodes = gamemodeRepository.values();
-            for (Gamemode gamemode : gamemodes) {
-                gamemodeCache.put(gamemode.getId(), gamemode);
-
-                if(gamemode.isEnabled()) {
-                    // Add gamemode to the queue manager if it's enabled
-                    queueManager.addGamemodeQueues(gamemode);
+            CompletableFuture.supplyAsync(() -> {
+                RedisPublisher publisher = Services.loadIfPresent(RedisPublisher.class);
+                try (Jedis jedis = publisher.getJedisPool().getResource()) {
+                    return jedis.lrange("availableArenas", 0, -1);
+                } catch (Exception e) {
+                    return new ArrayList<String>();
                 }
-            }
-            log.info("Loaded " + gamemodes.size() + " gamemodes from repository");
+            }).thenAccept(availableArenas -> {
+
+                Collection<Gamemode> gamemodes = gamemodeRepository.values();
+                for (Gamemode gamemode : gamemodes) {
+                    gamemodeCache.put(gamemode.getId(), gamemode);
+
+                    List<String> purgedArenas =
+                            gamemode.getArenas().stream()
+                                    .filter(availableArenas::contains)
+                                            .collect(ArrayList::new, ArrayList::add, ArrayList::addAll);
+
+                    gamemode.setArenas(purgedArenas);
+
+                    if(gamemode.isEnabled()) {
+                        if(gamemode.getArenas().isEmpty()) {
+                            gamemode.setEnabled(false);
+
+                            gamemodeRepository.save(gamemode.getId(), gamemode);
+                            gamemodeCache.put(gamemode.getId(), gamemode);
+
+                            log.warning("Gamemode " + gamemode.getName() + " has no available arenas! Disabling.");
+                            continue;
+                        }
+                        queueManager.addGamemodeQueues(gamemode);
+                    }
+                }
+                log.info("Loaded " + gamemodes.size() + " gamemodes from repository.");
+            });
 
         } catch (Exception e) {
             log.severe("Failed to load gamemodes: " + e.getMessage());
             e.printStackTrace();
+            return;
         }
+
+        scheduledExecutor.scheduleAtFixedRate(this::refreshGamemodeArenas, 500, 500, TimeUnit.MILLISECONDS);
     }
 
     /**
@@ -155,6 +215,27 @@ public class GamemodeManager {
             log.severe("Failed to delete gamemode: " + e.getMessage());
             e.printStackTrace();
             return false;
+        }
+    }
+
+    /**
+     * Shuts down the executor services
+     */
+    public void shutdown() {
+        scheduledExecutor.shutdown();
+        queueProcessorExecutor.shutdown();
+
+        try {
+            if (!scheduledExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                scheduledExecutor.shutdownNow();
+            }
+            if (!queueProcessorExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                queueProcessorExecutor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            scheduledExecutor.shutdownNow();
+            queueProcessorExecutor.shutdownNow();
         }
     }
 

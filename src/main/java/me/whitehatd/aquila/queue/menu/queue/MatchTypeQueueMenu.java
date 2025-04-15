@@ -152,10 +152,10 @@ public class MatchTypeQueueMenu extends PersonalizedMenu {
     }
 
     @Override
-    public void close(@NotNull HumanEntity player) {
+    public void onClose() {
         if (refreshTask != null) {
             refreshTask.cancel();
         }
-        super.close(player);
+        super.onClose();
     }
 }

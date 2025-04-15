@@ -1,4 +1,4 @@
-package me.whitehatd.aquila.queue.redis;
+package me.whitehatd.aquila.queue.redis.subscriber;
 
 import com.google.common.io.ByteArrayDataOutput;
 import com.google.common.io.ByteStreams;
@@ -14,7 +14,6 @@ import redis.clients.jedis.JedisPubSub;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Log
 public class RedisArenaReadySubscriber extends JedisPubSub {

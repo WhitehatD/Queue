@@ -3,6 +3,7 @@ package me.whitehatd.aquila.queue.bridge.match;
 
 import lombok.Data;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,8 @@ public class Match {
     private String slimeArenaWorld;
 
     private Map<String, Object> extraSettings = new HashMap<>();
+
+    private List<String> spectators = new ArrayList<>();
 
     private Map<String, PlayerMatchStats> playerStats = new HashMap<>();
 

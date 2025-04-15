@@ -5,12 +5,10 @@ import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.loader.SupervisorLoader;
 import gg.supervisor.core.repository.sql.DatabaseConfig;
 import gg.supervisor.core.util.Services;
-import me.whitehatd.aquila.queue.bridge.gamemode.GamemodeRepository;
 import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import me.whitehatd.aquila.queue.manager.GamemodeManager;
 import me.whitehatd.aquila.queue.manager.QueueManager;
-import me.whitehatd.aquila.queue.redis.RedisArenaReadySubscriber;
-import me.whitehatd.aquila.queue.redis.RedisQueuePublisher;
+import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import me.whitehatd.aquila.queue.redis.RedisSubscriberManager;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -18,7 +16,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public class QueuePlugin extends JavaPlugin {
 
     private PaperCommandManager commandManager;
-    private RedisQueuePublisher queuePublisher;
+    private RedisPublisher redisPublisher;
     private RedisSubscriberManager redisSubscriberManager;
     private QueueManager queueManager;
 
@@ -40,16 +38,16 @@ public class QueuePlugin extends JavaPlugin {
         Services.register(DatabaseConfig.class, config);
 
 
-        queuePublisher = new RedisQueuePublisher("172.18.0.1", 6379, "AquilaRedisSomething1337%!)");
+        redisPublisher = new RedisPublisher("172.18.0.1", 6379, "AquilaRedisSomething1337%!)");
         getServer().getMessenger().registerOutgoingPluginChannel(this, "BungeeCord");
 
-        redisSubscriberManager = new RedisSubscriberManager("172.18.0.1", 6379);
+        redisSubscriberManager = new RedisSubscriberManager(redisPublisher);
         redisSubscriberManager.start();
 
-        SupervisorLoader.register(this, commandManager, queuePublisher);
+        SupervisorLoader.register(this, commandManager, redisPublisher);
 
         queueManager = new QueueManager(
-                Services.loadIfPresent(PlayerRepository.class), queuePublisher);
+                Services.loadIfPresent(PlayerRepository.class), redisPublisher);
         Services.register(QueueManager.class, queueManager);
 
         Services.loadIfPresent(GamemodeManager.class).loadGamemodes(queueManager);
@@ -65,7 +63,8 @@ public class QueuePlugin extends JavaPlugin {
         if (queueManager != null) {
             queueManager.shutdown();
         }
-        queuePublisher.shutdown();
+        redisPublisher.shutdown();
+        Services.loadIfPresent(GamemodeManager.class).shutdown();
         redisSubscriberManager.shutdown();
 
         getLogger().info("Queue Plugin disabled.");

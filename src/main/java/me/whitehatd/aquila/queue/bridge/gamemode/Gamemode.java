@@ -23,6 +23,7 @@ public class Gamemode {
     private boolean enabled = false;
     private String iconJson;
     private String description = "No description provided";
+    private List<String> arenas = new ArrayList<>();
 
 
     // Match types this gamemode supports

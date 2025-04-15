@@ -41,7 +41,7 @@ public class PanelMenu extends PersonalizedMenu {
                 .menuItem(event -> new LoadoutGamemodeMenu(player).open()));
 
         // Game stats button
-        getDecorator().add('G', new SkullBuilder().setOwner(player)
+        getDecorator().add('G', ItemBuilder.from(Material.PLAYER_HEAD)
                 .name(Text.translate("&aStatistics"))
                 .lore(List.of(Text.translate("&7View your statistics")))
                 .menuItem(event -> {

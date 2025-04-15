@@ -123,10 +123,10 @@ public class QueueInfoMenu extends PersonalizedMenu {
     }
 
     @Override
-    public void close(@NotNull HumanEntity player) {
+    public void onClose() {
         if (updateTask != null) {
             updateTask.cancel();
         }
-        super.close(player);
+        super.onClose();
     }
 }

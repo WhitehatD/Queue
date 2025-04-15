@@ -4,6 +4,7 @@ import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.util.Services;
 import lombok.extern.slf4j.Slf4j;
 import me.whitehatd.aquila.queue.manager.QueueManager;
+import me.whitehatd.aquila.queue.party.PartyManager;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -29,14 +30,27 @@ public class PlayerHandlingListener implements Listener {
         log.debug("Cached player {}", event.getName());
     }
 
+    @EventHandler
+    public void onPlayerActualJoin(PlayerJoinEvent event) {
+        event.joinMessage(net.kyori.adventure.text.Component.text(""));
+    }
+
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerQuit(PlayerQuitEvent event) {
+        event.quitMessage(net.kyori.adventure.text.Component.text(""));
         handlePlayerDisconnect(event.getPlayer().getUniqueId(), event.getPlayer().getName());
+
+        PartyManager partyManager = Services.loadIfPresent(PartyManager.class);
+        partyManager.leaveParty(event.getPlayer().getUniqueId().toString());
     }
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerKick(PlayerKickEvent event) {
+        event.leaveMessage(net.kyori.adventure.text.Component.text(""));
         handlePlayerDisconnect(event.getPlayer().getUniqueId(), event.getPlayer().getName());
+
+        PartyManager partyManager = Services.loadIfPresent(PartyManager.class);
+        partyManager.leaveParty(event.getPlayer().getUniqueId().toString());
     }
 
     private void handlePlayerDisconnect(UUID playerId, String playerName) {

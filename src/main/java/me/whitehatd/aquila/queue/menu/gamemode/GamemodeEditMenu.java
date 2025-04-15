@@ -49,6 +49,12 @@ public class GamemodeEditMenu extends PersonalizedMenu {
                         Text.translate(gamemode.isEnabled() ? "&aEnabled" : "&cDisabled"),
                         Text.translate("&7Click to toggle")))
                 .menuItem(event -> {
+                    if(!gamemode.isEnabled())
+                        if(gamemode.getArenas().isEmpty()) {
+                            player.sendMessage(Text.translate("&cYou must select at least one available arena before enabling this game mode."));
+                            return;
+                        }
+
                     gamemode.setEnabled(!gamemode.isEnabled());
                     gamemodeManager.updateGamemode(gamemode);
                     setupMenu(); // Refresh the menu
@@ -132,6 +138,16 @@ public class GamemodeEditMenu extends PersonalizedMenu {
                                 () -> new GamemodeEditMenu(player, gamemode).open());
                     });
                 }));
+
+        setItem(3, 5, ItemBuilder.from(Material.MAP)
+                .name(Text.translate("&aManage Arenas"))
+                .lore(List.of(
+                        Text.translate("&7Click to select which arenas"),
+                        Text.translate("&7this gamemode can be played on"),
+                        Text.translate(""),
+                        Text.translate("&7Current arenas: &e" + gamemode.getArenas().size())
+                ))
+                .menuItem(event -> new GamemodeArenaMenu(player, gamemode).open()));
 
         // Delete gamemode
         setItem(3, 3, ItemBuilder.from(Material.REDSTONE_BLOCK)
