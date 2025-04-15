@@ -178,7 +178,6 @@ public class PlayerMatchStatsMenu extends PersonalizedMenu {
                 .name("&aInventory Stats")
                 .lore(inventoryLore.stream().map(Text::translate).toList())
                 .menuItem(event -> {
-                    close(player);
                     new InventoryDisplayMenu(player, match, targetUuid).open();
                 }));
 

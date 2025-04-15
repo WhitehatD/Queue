@@ -6,11 +6,12 @@ import co.aikar.commands.annotation.*;
 import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.util.Services;
 import gg.supervisor.util.chat.Text;
+import me.whitehatd.aquila.queue.bridge.party.PartyChatManager;
 import me.whitehatd.aquila.queue.manager.QueueManager;
-import me.whitehatd.aquila.queue.menu.PartyDuelMenu;
-import me.whitehatd.aquila.queue.party.Party;
-import me.whitehatd.aquila.queue.party.PartyManager;
-import me.whitehatd.aquila.queue.party.PartyManager.DuelInvite;
+import me.whitehatd.aquila.queue.menu.party.PartyDuelMenu;
+import me.whitehatd.aquila.queue.bridge.party.Party;
+import me.whitehatd.aquila.queue.bridge.party.PartyManager;
+import me.whitehatd.aquila.queue.bridge.party.PartyManager.DuelInvite;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -37,6 +38,7 @@ public class PartyCommand extends BaseCommand {
     public void onDefault(Player player) {
         player.sendMessage(Text.translate("&6Party Commands:"));
         player.sendMessage(Text.translate("&e/party create"));
+        player.sendMessage(Text.translate("&e/party chat"));
         player.sendMessage(Text.translate("&e/party info [optional: player]"));
         player.sendMessage(Text.translate("&e/party invite <player>"));
         player.sendMessage(Text.translate("&e/party acceptinvite <leader>"));
@@ -233,7 +235,9 @@ public class PartyCommand extends BaseCommand {
         List<UUID> teamB = party.getMembers().stream().map(java.util.UUID::fromString).toList();
         // Create match via QueueManager.
         boolean created = Services.loadIfPresent(QueueManager.class)
-                .createPartyMatch(teamA, teamB, invite.getGamemodeId());
+                .createPartyMatch(teamA, teamB, invite.getGamemodeId(),
+                        challengerParty.getLeader(), challengerParty.getMembers(),
+                        party.getLeader(), party.getMembers());
         if (created) {
             player.sendMessage(Text.translate("&aDuel accepted! Match is being created."));
         } else {
@@ -241,5 +245,22 @@ public class PartyCommand extends BaseCommand {
         }
         // Remove the duel invitation.
         partyManager.removeDuelInvite(player.getUniqueId().toString());
+    }
+
+    @Subcommand("chat|c")
+    @Description("Toggle party chat mode on/off")
+    public void onPartyChatToggle(Player player) {
+        if(partyManager.getParty(player.getUniqueId().toString()) == null) {
+            player.sendMessage(Text.translate("&cYou are not in a party."));
+            return;
+        }
+        PartyChatManager chatManager = Services.loadIfPresent(PartyChatManager.class);
+
+        boolean newState = chatManager.togglePartyChat(player.getUniqueId());
+        if (newState) {
+            player.sendMessage(Text.translate("&aParty chat enabled. Your messages will go only to your party."));
+        } else {
+            player.sendMessage(Text.translate("&cParty chat disabled. Your messages will go to global chat."));
+        }
     }
 }

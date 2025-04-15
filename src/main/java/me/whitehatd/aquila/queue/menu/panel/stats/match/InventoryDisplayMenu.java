@@ -54,7 +54,6 @@ public class InventoryDisplayMenu extends PersonalizedMenu {
             getDecorator().add('r', ItemBuilder.from(Material.ARROW)
                     .name("&cBack")
                     .menuItem(event -> {
-                        close(player);
                         new PlayerMatchStatsMenu(player, match, targetUuid).open();
                     }));
             return;

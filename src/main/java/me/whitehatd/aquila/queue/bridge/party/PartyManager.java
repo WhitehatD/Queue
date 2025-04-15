@@ -1,12 +1,13 @@
-package me.whitehatd.aquila.queue.party;
+package me.whitehatd.aquila.queue.bridge.party;
 
 import gg.supervisor.core.annotation.Component;
+import gg.supervisor.core.util.Services;
+import gg.supervisor.util.chat.Text;
 import lombok.Data;
-import lombok.Getter;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 
 @Data
 @Component
@@ -68,6 +69,11 @@ public class PartyManager {
         }
         party.removeInvite(playerUUID);
         party.getMembers().add(playerUUID);
+
+        broadcast(party,
+                "&a" + Bukkit.getPlayer(UUID.fromString(playerUUID)).getName() + " has joined the party!",
+                true);
+
         return true;
     }
 
@@ -77,20 +83,68 @@ public class PartyManager {
     public boolean leaveParty(String playerUUID) {
         Party party = getParty(playerUUID);
         if (party == null) return false;
+
+        Services.loadIfPresent(PartyChatManager.class).disablePartyChat(UUID.fromString(playerUUID));
+
         if (party.getLeader().equals(playerUUID)) {
             disbandParty(playerUUID);
         } else {
             party.getMembers().remove(playerUUID);
             parties.put(party.getLeader(), party);
+
+            broadcast(party,
+                    "&c" + Bukkit.getOfflinePlayer(UUID.fromString(playerUUID)).getName() + " has left the party!",
+                    true);
         }
 
         return true;
+    }
+
+    public void forceAddMember(Party party, String memberUUID) {
+        if(getParty(memberUUID) != null) return;
+
+        party.getMembers().add(memberUUID);
+        broadcast(party,
+                "&a" + Bukkit.getPlayer(UUID.fromString(memberUUID)).getName() + " has joined the party!",
+                true);
+
+    }
+
+    public void broadcast(Party party, String message, boolean includeLeader, String... membersToExclude) {
+        Set<String> excludedMembers = new HashSet<>(List.of(membersToExclude));
+        excludedMembers.add(party.getLeader());
+
+        List<String> membersToBroadcast = new ArrayList<>(party.getMembers());
+        membersToBroadcast.removeIf(excludedMembers::contains);
+
+        if (includeLeader) {
+            membersToBroadcast.add(party.getLeader());
+        }
+
+        for (String memberUUID : membersToBroadcast) {
+            Player player = Bukkit.getPlayer(UUID.fromString(memberUUID));
+            if (player != null && player.isOnline()) {
+                player.sendMessage(Text.translate(message));
+            }
+        }
     }
 
     /**
      * Disbands the party led by leaderUUID.
      */
     public boolean disbandParty(String leaderUUID) {
+        Party party = parties.get(leaderUUID);
+        if (party != null) {
+            PartyChatManager cm = Services.loadIfPresent(PartyChatManager.class);
+            for (String mem : party.getMembers()) {
+                cm.disablePartyChat(UUID.fromString(mem));
+            }
+
+            broadcast(party,
+                    "&4The party has been disbanded!",
+                    false);
+        }
+
         return parties.remove(leaderUUID) != null;
     }
 

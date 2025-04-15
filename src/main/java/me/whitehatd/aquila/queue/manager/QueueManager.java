@@ -297,7 +297,8 @@ public class QueueManager {
         });
     }
 
-    public boolean createPartyMatch(List<UUID> teamA, List<UUID> teamB, String gamemodeId) {
+    public boolean createPartyMatch(List<UUID> teamA, List<UUID> teamB, String gamemodeId,
+                                    String partyALeader, Set<String> partyAMembers, String partyBLeader, Set<String> partyBMembers) {
         queueProcessorExecutor.submit(() -> {
             MatchStartMessage message = new MatchStartMessage();
             List<String> teamAStr = teamA.stream().map(UUID::toString).toList();
@@ -331,6 +332,13 @@ public class QueueManager {
             message.setArenaName(getRandomString(gamemode.getArenas()));
             message.setGamemodeId(gamemode.getId());
 
+            Map<String, Object> extraSettings = new HashMap<>();
+            extraSettings.put("partyALeader", partyALeader);
+            extraSettings.put("partyAMembers", partyAMembers);
+            extraSettings.put("partyBLeader", partyBLeader);
+            extraSettings.put("partyBMembers", partyBMembers);
+            message.setExtraSettings(extraSettings);
+
             redisPublisher.sendMatchStart(message);
             log.info("Created party duel match between {} and {} (Gamemode: {})", teamAStr, teamBStr, gamemodeManager.getGamemode(gamemodeId).getName());
         });
@@ -359,11 +367,13 @@ public class QueueManager {
         PlayerData data = playerRepository.find(playerId.toString());
         if(data == null) {
             data = new PlayerData(playerId);
-            playerRepository.save(playerId.toString(), data);
+
         }
         int elo = data.getElo();
+        data.setOnArena(false);
 
         // Cache the value
+        playerRepository.save(playerId.toString(), data);
         playerEloCache.put(playerId, elo);
         return elo;
     }

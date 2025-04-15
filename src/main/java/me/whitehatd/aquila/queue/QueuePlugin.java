@@ -6,8 +6,11 @@ import gg.supervisor.core.loader.SupervisorLoader;
 import gg.supervisor.core.repository.sql.DatabaseConfig;
 import gg.supervisor.core.util.Services;
 import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
+import me.whitehatd.aquila.queue.manager.TournamentManager;
 import me.whitehatd.aquila.queue.manager.GamemodeManager;
 import me.whitehatd.aquila.queue.manager.QueueManager;
+import me.whitehatd.aquila.queue.manager.TrackingManager;
+import me.whitehatd.aquila.queue.menu.report.ReportMenu;
 import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import me.whitehatd.aquila.queue.redis.RedisSubscriberManager;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -53,6 +56,12 @@ public class QueuePlugin extends JavaPlugin {
         Services.loadIfPresent(GamemodeManager.class).loadGamemodes(queueManager);
         Services.loadIfPresent(QueueManager.class).initialize(Services.loadIfPresent(GamemodeManager.class));
 
+        TrackingManager trackingManager = new TrackingManager(redisPublisher);
+        Services.register(TrackingManager.class, trackingManager);
+
+        TournamentManager tournamentManager = new TournamentManager(redisPublisher);
+        Services.register(TournamentManager.class, tournamentManager);
+
 
         getLogger().info("Queue Plugin enabled.");
     }
@@ -66,6 +75,9 @@ public class QueuePlugin extends JavaPlugin {
         redisPublisher.shutdown();
         Services.loadIfPresent(GamemodeManager.class).shutdown();
         redisSubscriberManager.shutdown();
+
+        Services.loadIfPresent(ReportMenu.class).cancelTask();
+        Services.loadIfPresent(TrackingManager.class).stop();
 
         getLogger().info("Queue Plugin disabled.");
     }

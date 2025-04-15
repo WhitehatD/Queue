@@ -5,9 +5,7 @@ import lombok.Data;
 import me.whitehatd.aquila.queue.bridge.match.ArmorSlot;
 import org.bukkit.inventory.ItemStack;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 @Data
 public class PlayerData {
@@ -21,6 +19,12 @@ public class PlayerData {
 
     // Current ELO rating (for ranked matches)
     private int elo = 1000;
+
+    private List<Friend> friends = new ArrayList<>();
+
+    private long lastSeen;
+
+    private boolean isOnArena;
 
     // Cumulative Health/Recovery Data
     private double totalHealthRegenerated = 0;
@@ -120,5 +124,17 @@ public class PlayerData {
      */
     public void removeLoadout(String gamemodeId) {
         gamemodeLoadouts.remove(gamemodeId);
+    }
+
+    public List<String> getFriendIds() {
+        List<String> friendIds = new ArrayList<>();
+        if(friends == null) {
+            friends = new ArrayList<>();
+            return friendIds;
+        }
+        for (Friend friend : friends) {
+            friendIds.add(friend.getFriendId());
+        }
+        return friendIds;
     }
 }

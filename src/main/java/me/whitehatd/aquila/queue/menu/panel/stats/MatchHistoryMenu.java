@@ -1,5 +1,6 @@
 package me.whitehatd.aquila.queue.menu.panel.stats;
 
+import gg.supervisor.core.loader.SupervisorLoader;
 import gg.supervisor.core.util.Services;
 import gg.supervisor.menu.entities.InteractionModifier;
 import gg.supervisor.menu.guis.Pager;
@@ -11,9 +12,12 @@ import me.whitehatd.aquila.queue.bridge.match.Match;
 import me.whitehatd.aquila.queue.bridge.match.MatchRepository;
 import me.whitehatd.aquila.queue.bridge.match.MatchType;
 import me.whitehatd.aquila.queue.menu.panel.stats.match.MatchPlayersMenu;
+import me.whitehatd.aquila.queue.objects.report.Report;
+import me.whitehatd.aquila.queue.objects.report.ReportRepository;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.ClickType;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -66,7 +70,25 @@ public class MatchHistoryMenu extends PersonalizedMenu {
                     .name((isWinner ? "&a" : "&c") + match.getMatchType().getName() + " Match")
                     .lore(generateMatchLore(match, playerUuid, isWinner))
                     .menuItem(event -> {
-                        new MatchPlayersMenu(player, match).open();
+                        if(event.getClick() == ClickType.LEFT) {
+                            new MatchPlayersMenu(player, match).open();
+                        }
+
+                        if(event.getClick() == ClickType.RIGHT) {
+
+                            ReportRepository reportRepo = Services.loadIfPresent(ReportRepository.class);
+                            String reporter = player.getUniqueId().toString();
+
+                            Report report = new Report();
+                            report.setMatchId(match.getId());
+                            report.setReporterId(reporter);
+
+                            report.setMatchJson(SupervisorLoader.GSON.toJson(match));
+                            report.setReportTime(System.currentTimeMillis());
+                            reportRepo.save(match.getId() + "_" + reporter, report);
+
+                            player.sendMessage(Text.translate("&aMatch reported."));
+                        }
                     }));
         }
 
@@ -133,7 +155,9 @@ public class MatchHistoryMenu extends PersonalizedMenu {
 
         lore.add("&7Date: &e" + dateStr);
         lore.add("&7Type: &e" + match.getMatchType().getName());
-        lore.add("&7Format: &e" + match.getTeamA().size() + "v" + match.getTeamB().size());
+        if(match.getTeamA().contains(playerUuid)) {
+            lore.add("&7Team Distribution: &a" + match.getTeamA().size() + " &7against &c" + match.getTeamB().size());
+        } else lore.add("&7Team Distribution: &a" + match.getTeamB().size() + " &7against &c" + match.getTeamA().size());
         lore.add("&7Ranked: &e" + (match.isRanked() ? "&aYes" : "&cNo"));
 
         // Add ELO change if ranked
@@ -148,6 +172,14 @@ public class MatchHistoryMenu extends PersonalizedMenu {
         if (match.isInterrupted()) {
             lore.add("&cMatch was interrupted");
         }
+
+        if(match.getRolledBackPlayers().contains(playerUuid)) {
+            lore.add("&4Rolled back");
+        }
+
+        lore.add("");
+        lore.add("&eLeft Click to view details");
+        lore.add("&eRight Click to report");
 
         return lore.stream().map(Text::translate).toList();
     }

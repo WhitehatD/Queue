@@ -1,4 +1,4 @@
-package me.whitehatd.aquila.queue.menu;
+package me.whitehatd.aquila.queue.menu.party;
 
 import gg.supervisor.core.loader.SupervisorLoader;
 import gg.supervisor.core.util.Services;
@@ -11,9 +11,8 @@ import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.QueuePlugin;
 import me.whitehatd.aquila.queue.bridge.gamemode.Gamemode;
 import me.whitehatd.aquila.queue.manager.GamemodeManager;
-import me.whitehatd.aquila.queue.menu.queue.MatchTypeQueueMenu;
-import me.whitehatd.aquila.queue.party.Party;
-import me.whitehatd.aquila.queue.party.PartyManager;
+import me.whitehatd.aquila.queue.bridge.party.Party;
+import me.whitehatd.aquila.queue.bridge.party.PartyManager;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.event.ClickEvent;

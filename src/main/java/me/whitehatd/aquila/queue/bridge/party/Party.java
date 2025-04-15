@@ -1,4 +1,4 @@
-package me.whitehatd.aquila.queue.party;
+package me.whitehatd.aquila.queue.bridge.party;
 
 import lombok.Data;
 

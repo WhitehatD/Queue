@@ -3,8 +3,10 @@ package me.whitehatd.aquila.queue.listener;
 import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.util.Services;
 import lombok.extern.slf4j.Slf4j;
+import me.whitehatd.aquila.queue.bridge.player.PlayerData;
+import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import me.whitehatd.aquila.queue.manager.QueueManager;
-import me.whitehatd.aquila.queue.party.PartyManager;
+import me.whitehatd.aquila.queue.bridge.party.PartyManager;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -40,17 +42,12 @@ public class PlayerHandlingListener implements Listener {
         event.quitMessage(net.kyori.adventure.text.Component.text(""));
         handlePlayerDisconnect(event.getPlayer().getUniqueId(), event.getPlayer().getName());
 
-        PartyManager partyManager = Services.loadIfPresent(PartyManager.class);
-        partyManager.leaveParty(event.getPlayer().getUniqueId().toString());
     }
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerKick(PlayerKickEvent event) {
         event.leaveMessage(net.kyori.adventure.text.Component.text(""));
         handlePlayerDisconnect(event.getPlayer().getUniqueId(), event.getPlayer().getName());
-
-        PartyManager partyManager = Services.loadIfPresent(PartyManager.class);
-        partyManager.leaveParty(event.getPlayer().getUniqueId().toString());
     }
 
     private void handlePlayerDisconnect(UUID playerId, String playerName) {
@@ -67,5 +64,14 @@ public class PlayerHandlingListener implements Listener {
 
         // Clear any cached ELO data
         queueManager.clearPlayerEloCache(playerId);
+
+        PartyManager partyManager = Services.loadIfPresent(PartyManager.class);
+        partyManager.leaveParty(playerId.toString());
+
+        PlayerRepository playerRepository = Services.loadIfPresent(PlayerRepository.class);
+        PlayerData playerData = playerRepository.find(playerId.toString());
+        playerData.setOnArena(false);
+        playerData.setLastSeen(System.currentTimeMillis());
+        playerRepository.save(playerId.toString(), playerData);
     }
 }

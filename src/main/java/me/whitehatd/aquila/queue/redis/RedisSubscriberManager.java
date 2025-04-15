@@ -5,6 +5,7 @@ import gg.supervisor.core.util.Services;
 import lombok.Getter;
 import lombok.extern.java.Log;
 import me.whitehatd.aquila.queue.redis.dto.ArenaReadyMessage;
+import me.whitehatd.aquila.queue.redis.subscriber.RecreatePartySubscriber;
 import me.whitehatd.aquila.queue.redis.subscriber.RedisArenaReadySubscriber;
 import me.whitehatd.aquila.queue.redis.subscriber.RedisSpectateResponseSubscriber;
 import redis.clients.jedis.Jedis;
@@ -55,12 +56,24 @@ public class RedisSubscriberManager {
         }
     }
 
+    public void subscribeToRecreateParty() {
+        try (Jedis jedis = jedisPool.getResource()) {
+            RecreatePartySubscriber subscriber = new RecreatePartySubscriber();
+            log.info("Subscribing to Redis channel: queue.party.recreate");
+            jedis.subscribe(subscriber, "queue.party.recreate");
+        } catch (Exception e) {
+            log.severe("Redis subscription to 'queue.party.recreate' failed: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+
     /**
      * Starts both subscriptions in parallel using the shared executor.
      */
     public void start() {
         executorService.submit(this::subscribeToArenaReady);
         executorService.submit(this::subscribeToSpectateResponse);
+        executorService.submit(this::subscribeToRecreateParty);
     }
 
     public void shutdown() {

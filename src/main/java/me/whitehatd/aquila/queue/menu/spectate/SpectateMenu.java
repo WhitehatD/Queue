@@ -71,7 +71,7 @@ public class SpectateMenu extends PersonalizedMenu {
                     .lore(entry.getLore().stream().map(Text::translate).collect(Collectors.toList()))
                     .menuItem(event -> {
                         close(player);
-                        Services.loadIfPresent(SpectateUtil.class).sendSpectateRequest(player, entry.getMatchId());
+                        Services.loadIfPresent(SpectateUtil.class).sendSpectateRequest(player, entry.getMatchId(), false);
 
                         player.sendMessage(Text.translate("&aAttempting to spectate &e" + entry.getPlayerName() + "'s&a match..."));
                     }));

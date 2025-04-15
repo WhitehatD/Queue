@@ -67,4 +67,6 @@ public class PlayerMatchStats {
     private int blocksBroken = 0;            // Total blocks broken
     private int itemsPickedUp = 0;           // Total items picked up
     private int itemsDropped = 0;            // Total items dropped
+
+    private boolean winner;
 }

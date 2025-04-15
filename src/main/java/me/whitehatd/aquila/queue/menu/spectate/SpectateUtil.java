@@ -90,12 +90,13 @@ public class SpectateUtil {
      * Publishes a spectate request for a spectator.
      * The request uses the existing RedisQueuePublisher.
      */
-    public void sendSpectateRequest(Player spectator, String matchId) {
+    public void sendSpectateRequest(Player spectator, String matchId, boolean hidden) {
         RedisPublisher publisher = Services.loadIfPresent(RedisPublisher.class);
         if (publisher != null) {
             SpectateDTO dto = new SpectateDTO();
             dto.setSpectatorUUID(spectator.getUniqueId().toString());
             dto.setMatchId(matchId);
+            dto.setHidden(hidden);
             publisher.publishSpectateRequest(dto);
         } else {
             spectator.sendMessage(Text.translate("&cSpectate service unavailable."));
