@@ -1,4 +1,4 @@
-package me.whitehatd.aquila.queue.menu.tournament;
+package me.whitehatd.aquila.queue.menu.tournament.admin;
 
 import gg.supervisor.core.loader.SupervisorLoader;
 import gg.supervisor.core.util.Services;
@@ -8,7 +8,6 @@ import gg.supervisor.menu.guis.Pager;
 import gg.supervisor.menu.guis.builder.SchemaBuilder;
 import gg.supervisor.menu.guis.impl.PersonalizedMenu;
 import gg.supervisor.util.chat.Text;
-import me.whitehatd.aquila.queue.QueuePlugin;
 import me.whitehatd.aquila.queue.bridge.gamemode.Gamemode;
 import me.whitehatd.aquila.queue.bridge.match.MatchType;
 import me.whitehatd.aquila.queue.manager.GamemodeManager;
@@ -19,7 +18,6 @@ import org.bukkit.inventory.ItemStack;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Collectors;
 
 public class TournamentGamemodeMenu extends PersonalizedMenu {
 

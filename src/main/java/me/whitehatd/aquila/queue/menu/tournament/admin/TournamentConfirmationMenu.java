@@ -1,4 +1,4 @@
-package me.whitehatd.aquila.queue.menu.tournament;
+package me.whitehatd.aquila.queue.menu.tournament.admin;
 
 import gg.supervisor.core.util.Services;
 import gg.supervisor.menu.builder.ItemBuilder;

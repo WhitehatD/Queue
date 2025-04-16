@@ -96,9 +96,6 @@ public class TournamentManager {
      * Uses style similar to your party invite approach.
      */
     public void broadcastTournament(Tournament t) {
-        // Let's produce multiple lines:
-        // e.g. a header line, info lines, then the clickable line.
-
         int needed = t.getNumberOfTeams() * t.getTeamSize();
 
         // 1) Header line
