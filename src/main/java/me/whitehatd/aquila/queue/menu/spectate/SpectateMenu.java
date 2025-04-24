@@ -1,18 +1,16 @@
 package me.whitehatd.aquila.queue.menu.spectate;
 
 import gg.supervisor.core.util.Services;
-import gg.supervisor.menu.builder.SkullBuilder;
 import gg.supervisor.menu.entities.InteractionModifier;
 import gg.supervisor.menu.guis.Pager;
 import gg.supervisor.menu.guis.builder.SchemaBuilder;
-import gg.supervisor.menu.guis.impl.GlobalMenu;
 import gg.supervisor.menu.guis.impl.PersonalizedMenu;
 import gg.supervisor.menu.builder.ItemBuilder;
 import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.QueuePlugin;
+import me.whitehatd.aquila.queue.util.SpectateUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 

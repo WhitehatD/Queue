@@ -17,7 +17,6 @@ public class Tournament {
     private TournamentState state;
     private List<String> playerIds = new ArrayList<>();
 
-    // Rounds, if you plan on building an actual bracket:
     private List<TournamentRound> rounds = new ArrayList<>();
 
     // Timestamps for final

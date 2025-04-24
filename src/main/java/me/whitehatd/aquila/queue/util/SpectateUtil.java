@@ -1,10 +1,11 @@
-package me.whitehatd.aquila.queue.menu.spectate;
+package me.whitehatd.aquila.queue.util;
 
 import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.loader.SupervisorLoader;
 import gg.supervisor.core.util.Services;
 import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.bridge.match.Match;
+import me.whitehatd.aquila.queue.menu.spectate.SpectateEntry;
 import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import me.whitehatd.aquila.queue.redis.SpectateDTO;
 import org.bukkit.Bukkit;

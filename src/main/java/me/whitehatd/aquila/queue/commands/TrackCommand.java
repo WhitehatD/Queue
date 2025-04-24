@@ -6,16 +6,12 @@ import co.aikar.commands.annotation.*;
 import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.util.Services;
 import gg.supervisor.util.chat.Text;
-import me.whitehatd.aquila.queue.QueuePlugin;
-import me.whitehatd.aquila.queue.menu.spectate.SpectateUtil;
 import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import redis.clients.jedis.Jedis;
 
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 @CommandAlias("track")

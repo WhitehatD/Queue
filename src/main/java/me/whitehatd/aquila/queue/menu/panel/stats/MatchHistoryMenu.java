@@ -8,6 +8,8 @@ import gg.supervisor.menu.guis.builder.SchemaBuilder;
 import gg.supervisor.menu.guis.impl.PersonalizedMenu;
 import gg.supervisor.menu.builder.ItemBuilder;
 import gg.supervisor.util.chat.Text;
+import gg.supervisor.util.prompt.ChatPromptService;
+import me.whitehatd.aquila.queue.QueuePlugin;
 import me.whitehatd.aquila.queue.bridge.match.Match;
 import me.whitehatd.aquila.queue.bridge.match.MatchRepository;
 import me.whitehatd.aquila.queue.bridge.match.MatchType;
@@ -15,6 +17,7 @@ import me.whitehatd.aquila.queue.menu.panel.stats.match.MatchPlayersMenu;
 import me.whitehatd.aquila.queue.objects.report.Report;
 import me.whitehatd.aquila.queue.objects.report.ReportRepository;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
@@ -70,24 +73,43 @@ public class MatchHistoryMenu extends PersonalizedMenu {
                     .name((isWinner ? "&a" : "&c") + match.getMatchType().getName() + " Match")
                     .lore(generateMatchLore(match, playerUuid, isWinner))
                     .menuItem(event -> {
-                        if(event.getClick() == ClickType.LEFT) {
+                        if (event.getClick() == ClickType.LEFT) {
                             new MatchPlayersMenu(player, match).open();
                         }
 
-                        if(event.getClick() == ClickType.RIGHT) {
+                        if (event.getClick() == ClickType.RIGHT) {
 
-                            ReportRepository reportRepo = Services.loadIfPresent(ReportRepository.class);
-                            String reporter = player.getUniqueId().toString();
+                            ChatPromptService promptService = Services.loadIfPresent(ChatPromptService.class);
+                            player.sendMessage(Text.translate("&ePlease enter a reason for reporting this match: "));
 
-                            Report report = new Report();
-                            report.setMatchId(match.getId());
-                            report.setReporterId(reporter);
+                            promptService.create(player.getUniqueId(), 30, reason -> {
+                                if (reason == null || reason.isEmpty()) {
+                                    player.sendMessage(Text.translate("&cYou must provide a reason."));
 
-                            report.setMatchJson(SupervisorLoader.GSON.toJson(match));
-                            report.setReportTime(System.currentTimeMillis());
-                            reportRepo.save(match.getId() + "_" + reporter, report);
+                                    Bukkit.getScheduler().runTask(Services.loadIfPresent(QueuePlugin.class), () ->
+                                            new MatchPlayersMenu(player, match).open());
+                                    return;
+                                }
 
-                            player.sendMessage(Text.translate("&aMatch reported."));
+                                ReportRepository reportRepo = Services.loadIfPresent(ReportRepository.class);
+                                String reporter = player.getUniqueId().toString();
+
+                                Report report = new Report();
+                                report.setMatchId(match.getId());
+                                report.setReporterId(reporter);
+                                report.setReason(reason);
+
+                                report.setMatchJson(SupervisorLoader.GSON.toJson(match));
+                                report.setReportTime(System.currentTimeMillis());
+                                reportRepo.save(match.getId() + "_" + reporter, report);
+
+                                player.sendMessage(Text.translate("&aMatch reported."));
+
+                                Bukkit.getScheduler().runTask(Services.loadIfPresent(QueuePlugin.class), () ->
+                                        new MatchPlayersMenu(player, match).open());
+                            });
+
+
                         }
                     }));
         }

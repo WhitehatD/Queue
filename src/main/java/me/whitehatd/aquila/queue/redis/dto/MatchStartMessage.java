@@ -16,4 +16,7 @@ public class MatchStartMessage {
     private long matchScheduledTime;
     private Map<String, Map<Integer, String>> loadouts;
     private Map<String, Object> extraSettings;
+
+    // Used in tournaments
+    private boolean teleportPlayers = true;
 }

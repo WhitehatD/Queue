@@ -20,6 +20,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -71,13 +72,19 @@ public class ReportMenu extends GlobalMenu {
         } else {
             for (Report report : reports) {
                 String reportTimeStr = dateFormat.format(report.getReportTime());
-                List<String> lore = List.of(
+                List<String> lore = new ArrayList<>(List.of(
                         "&7Reported at: &e" + reportTimeStr,
                         "&7Reporter: &e" + Bukkit.getOfflinePlayer(UUID.fromString(report.getReporterId())).getName(),
                         "&7Match ID: &e" + report.getMatchId(),
                         "",
-                        "&eClick to view details"
-                );
+                        "&7Reason: "
+
+                ));
+
+                lore.addAll(splitDescription(report.getReason(), 30));
+                lore.add("");
+                lore.add("&eClick to view details");
+
                 pager.add(ItemBuilder.from(Material.WRITABLE_BOOK)
                         .name(Text.translate("&eReport"))
                         .lore(lore.stream().map(Text::translate).toList())
@@ -96,6 +103,36 @@ public class ReportMenu extends GlobalMenu {
                 .menuItem(event -> pager.next()));
         getDecorator().set(' ', ItemBuilder.from(Material.GRAY_STAINED_GLASS_PANE).menuItem());
 
+    }
+
+    private List<String> splitDescription(String description, int maxCharsPerLine) {
+        List<String> lines = new ArrayList<>();
+
+        if (description == null || description.isEmpty()) {
+            lines.add("No reason provided");
+            return lines;
+        }
+
+        String[] words = description.split(" ");
+        StringBuilder currentLine = new StringBuilder();
+
+        for (String word : words) {
+            if (currentLine.length() + word.length() + 1 <= maxCharsPerLine) {
+                if (currentLine.length() > 0) {
+                    currentLine.append(" ");
+                }
+                currentLine.append(word);
+            } else {
+                lines.add(currentLine.toString());
+                currentLine = new StringBuilder(word);
+            }
+        }
+
+        if (currentLine.length() > 0) {
+            lines.add(currentLine.toString());
+        }
+
+        return lines;
     }
 
     public void cancelTask() {

@@ -4,28 +4,24 @@ import co.aikar.commands.BaseCommand;
 import co.aikar.commands.PaperCommandManager;
 import co.aikar.commands.annotation.*;
 import gg.supervisor.core.annotation.Component;
+import gg.supervisor.core.util.Services;
 import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.bridge.match.MatchType;
 import me.whitehatd.aquila.queue.bridge.tournament.Tournament;
-import me.whitehatd.aquila.queue.manager.TournamentManager;
+import me.whitehatd.aquila.queue.manager.tournament.TournamentManager;
 import me.whitehatd.aquila.queue.bridge.tournament.TournamentState;
+import me.whitehatd.aquila.queue.manager.tournament.TournamentService;
 import me.whitehatd.aquila.queue.menu.tournament.TournamentListMenu;
 import me.whitehatd.aquila.queue.menu.tournament.admin.TournamentGamemodeMenu;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-import java.util.ArrayList;
-import java.util.List;
-
 @Component
 @CommandAlias("tournament|tourneys")
 public class TournamentCommand extends BaseCommand {
 
-    private final TournamentManager tournamentManager;
-
-    public TournamentCommand(PaperCommandManager manager, TournamentManager tournamentManager) {
+    public TournamentCommand(PaperCommandManager manager) {
         manager.registerCommand(this);
-        this.tournamentManager = tournamentManager;
     }
 
     @Subcommand("help")
@@ -46,8 +42,8 @@ public class TournamentCommand extends BaseCommand {
 
     @Subcommand("create")
     @CommandPermission("aquila.tournament.create")
-    @CommandCompletion("[even number] [ONE_VS_ONE, TWO_VS_TWO, THREE_VS_THREE, FOUR_VS_FOUR]")
-    @Description("Create a new tournament: /tournament create <numberOfTeams> <matchType>")
+    @CommandCompletion("@numbers @modes")
+    @Description("Create a new tournament.")
     public void onCreate(Player player, int numberOfTeams, String matchTypeStr) {
         MatchType matchType;
         try {
@@ -65,33 +61,22 @@ public class TournamentCommand extends BaseCommand {
         new TournamentGamemodeMenu(player, numberOfTeams, matchType).open();
     }
 
+    @Subcommand("leave")
+    public void onLeave(Player p) {
+        TournamentService service = Services.loadIfPresent(TournamentService.class);
+        service.leaveTournament(p);
+    }
+
     @Subcommand("join")
-    @CommandCompletion("@nothing")
-    @Description("Joins a waiting tournament if it has space.")
-    public void onJoin(Player player, String tournamentId) {
-        Tournament t = tournamentManager.getTournament(tournamentId);
-        if (t == null) {
-            player.sendMessage(Text.translate("&cNo tournament found with ID: " + tournamentId));
-            return;
-        }
-        if (t.getState() != TournamentState.WAITING) {
-            player.sendMessage(Text.translate("&cYou cannot join this tournament at state: " + t.getState().toString().toLowerCase()));
-            return;
-        }
-        int needed = t.getNumberOfTeams() * t.getTeamSize();
-        if (t.getPlayerIds().size() >= needed) {
-            player.sendMessage(Text.translate("&cThat tournament is already full."));
-            return;
-        }
-        String uuidStr = player.getUniqueId().toString();
-        if (t.getPlayerIds().contains(uuidStr)) {
-            player.sendMessage(Text.translate("&cYou are already in this tournament."));
-            return;
-        }
-        // Add the player
-        t.getPlayerIds().add(uuidStr);
-        tournamentManager.saveTournament(t);
-        player.sendMessage(Text.translate("&aJoined tournament " + t.getId() + "."));
+    public void onJoin(Player p, String id) {
+        TournamentService service = Services.loadIfPresent(TournamentService.class);
+        service.joinTournament(p, id);
+    }
+
+    @Subcommand("cancel")
+    public void onCancel(Player p, String id) {
+        TournamentService service = Services.loadIfPresent(TournamentService.class);
+        service.cancelTournament(p, id);
     }
 
 }

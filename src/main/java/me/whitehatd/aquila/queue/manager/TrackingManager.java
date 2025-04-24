@@ -1,9 +1,8 @@
 package me.whitehatd.aquila.queue.manager;
 
-import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.util.Services;
 import lombok.extern.java.Log;
-import me.whitehatd.aquila.queue.menu.spectate.SpectateUtil;
+import me.whitehatd.aquila.queue.util.SpectateUtil;
 import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;

@@ -1,7 +1,6 @@
 package me.whitehatd.aquila.queue.menu.tournament;
 
 import gg.supervisor.core.util.Services;
-import gg.supervisor.menu.builder.SkullBuilder;
 import gg.supervisor.menu.entities.InteractionModifier;
 import gg.supervisor.menu.guis.Pager;
 import gg.supervisor.menu.guis.builder.SchemaBuilder;
@@ -12,8 +11,8 @@ import me.whitehatd.aquila.queue.QueuePlugin;
 import me.whitehatd.aquila.queue.bridge.gamemode.GamemodeRepository;
 import me.whitehatd.aquila.queue.bridge.tournament.Tournament;
 import me.whitehatd.aquila.queue.bridge.tournament.TournamentState;
-import me.whitehatd.aquila.queue.commands.TournamentCommand;
-import me.whitehatd.aquila.queue.manager.TournamentManager;
+import me.whitehatd.aquila.queue.manager.tournament.TournamentManager;
+import me.whitehatd.aquila.queue.manager.tournament.TournamentService;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -29,10 +28,13 @@ public class TournamentListMenu extends PersonalizedMenu {
 
     private BukkitTask refreshTask;
     private final TournamentManager tournamentManager;
+    private final TournamentService tournamentService;
+
 
     public TournamentListMenu(Player player) {
         super(player, 6, Text.translate("&5Ongoing Tournaments"), InteractionModifier.VALUES);
         this.tournamentManager = Services.loadIfPresent(TournamentManager.class);
+        this.tournamentService = Services.loadIfPresent(TournamentService.class);
 
         getDecorator().decorate(new SchemaBuilder()
                 .add("x        ")
@@ -50,11 +52,10 @@ public class TournamentListMenu extends PersonalizedMenu {
         refreshTask = Bukkit.getScheduler().runTaskTimerAsynchronously(
                 Services.loadIfPresent(QueuePlugin.class),
                 () -> {
-                    // Filter in-memory tournaments: only those that are not COMPLETED or CANCELLED
                     List<Tournament> tournaments = tournamentManager.getInMemoryTournaments().values().stream()
-                            .filter(t -> t.getState() != TournamentState.COMPLETED 
+                            .filter(t -> t.getState() != TournamentState.COMPLETED
                                     && t.getState() != TournamentState.CANCELLED)
-                            .collect(Collectors.toList());
+                            .toList();
                     Bukkit.getScheduler().runTask(
                             Services.loadIfPresent(QueuePlugin.class),
                             () -> updateMenu(tournaments)
@@ -79,6 +80,7 @@ public class TournamentListMenu extends PersonalizedMenu {
 
                 int needed = t.getNumberOfTeams() * t.getTeamSize();
                 int joined = t.getPlayerIds().size();
+
                 List<String> lore = new ArrayList<>();
                 lore.add("&7State: &e" + t.getState().toString().toLowerCase());
                 lore.add("&7Players: &e" + joined + "/" + needed);
@@ -115,27 +117,16 @@ public class TournamentListMenu extends PersonalizedMenu {
                                 if (t.getCreatorUuid().equals(player.getUniqueId().toString()) ||
                                         player.hasPermission("aquila.tournaments.cancel.any")) {
 
-                                    if(t.getState() == TournamentState.WAITING) {
-                                        tournamentManager.cancelTournament(t);
-                                        player.sendMessage(Text.translate("&cTournament " + t.getId() + " has been cancelled."));
-                                    } else {
-                                        player.sendMessage(Text.translate("&cYou cannot cancel this tournament at this state."));
-                                    }
+                                    tournamentService.cancelTournament(player, t.getId());
+                                    close(player);
                                 } else {
+                                    tournamentService.joinTournament(player, t.getId());
                                     close(player);
 
-                                    if(t.getState() == TournamentState.WAITING) {
-                                        TournamentCommand command = Services.loadIfPresent(TournamentCommand.class);
-                                        command.onJoin(player, t.getId());
-                                    } else player.sendMessage(Text.translate("&cYou cannot join this tournament at this state."));
                                 }
                             } else if (e.getClick() == ClickType.LEFT) {
+                                tournamentService.joinTournament(player, t.getId());
                                 close(player);
-
-                                if(t.getState() == TournamentState.WAITING) {
-                                    TournamentCommand command = Services.loadIfPresent(TournamentCommand.class);
-                                    command.onJoin(player, t.getId());
-                                } else player.sendMessage(Text.translate("&cYou cannot join this tournament at this state."));
                             }
 
                         }));

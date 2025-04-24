@@ -8,6 +8,7 @@ import me.whitehatd.aquila.queue.redis.dto.ArenaReadyMessage;
 import me.whitehatd.aquila.queue.redis.subscriber.RecreatePartySubscriber;
 import me.whitehatd.aquila.queue.redis.subscriber.RedisArenaReadySubscriber;
 import me.whitehatd.aquila.queue.redis.subscriber.RedisSpectateResponseSubscriber;
+import me.whitehatd.aquila.queue.redis.subscriber.RedisTournamentMatchCompleteSubscriber;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 
@@ -56,6 +57,18 @@ public class RedisSubscriberManager {
         }
     }
 
+    public void subscribeToTournamentMatchComplete() {
+        try (Jedis jedis = jedisPool.getResource()) {
+            // Use the spectate-response subscriber from the queue side.
+            RedisTournamentMatchCompleteSubscriber subscriber = new RedisTournamentMatchCompleteSubscriber();
+            log.info("Subscribing to Redis channel: tournament.match.complete");
+            jedis.subscribe(subscriber, "tournament.match.complete");
+        } catch (Exception e) {
+            log.severe("Redis subscription to 'tournament.match.complete' failed: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+
     public void subscribeToRecreateParty() {
         try (Jedis jedis = jedisPool.getResource()) {
             RecreatePartySubscriber subscriber = new RecreatePartySubscriber();
@@ -74,6 +87,7 @@ public class RedisSubscriberManager {
         executorService.submit(this::subscribeToArenaReady);
         executorService.submit(this::subscribeToSpectateResponse);
         executorService.submit(this::subscribeToRecreateParty);
+        executorService.submit(this::subscribeToTournamentMatchComplete);
     }
 
     public void shutdown() {

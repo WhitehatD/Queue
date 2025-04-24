@@ -12,4 +12,6 @@ public class Report {
     private String matchJson;
 
     private long reportTime;
+
+    private String reason;
 }
