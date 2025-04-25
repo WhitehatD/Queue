@@ -26,7 +26,6 @@ public class QueuePlugin extends JavaPlugin {
 
     private PaperCommandManager commandManager;
     private RedisPublisher redisPublisher;
-    private RedisSubscriberManager redisSubscriberManager;
     private QueueManager queueManager;
 
     @Override
@@ -61,10 +60,10 @@ public class QueuePlugin extends JavaPlugin {
         redisPublisher = new RedisPublisher("172.18.0.1", 6379, "AquilaRedisSomething1337%!)");
         getServer().getMessenger().registerOutgoingPluginChannel(this, "BungeeCord");
 
-        redisSubscriberManager = new RedisSubscriberManager(redisPublisher);
-        redisSubscriberManager.start();
 
         SupervisorLoader.register(this, commandManager, redisPublisher);
+
+        Services.loadIfPresent(RedisSubscriberManager.class).start();
 
         queueManager = new QueueManager(
                 Services.loadIfPresent(PlayerRepository.class), redisPublisher);
@@ -101,7 +100,7 @@ public class QueuePlugin extends JavaPlugin {
         }
 
         Services.loadIfPresent(GamemodeManager.class).shutdown();
-        redisSubscriberManager.shutdown();
+        Services.loadIfPresent(RedisSubscriberManager.class).shutdown();
 
         Services.loadIfPresent(ReportMenu.class).cancelTask();
         Services.loadIfPresent(TrackingManager.class).stop();

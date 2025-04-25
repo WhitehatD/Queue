@@ -19,4 +19,6 @@ public class MatchStartMessage {
 
     // Used in tournaments
     private boolean teleportPlayers = true;
+
+    private String serverName;
 }

@@ -1,6 +1,7 @@
 package me.whitehatd.aquila.queue.manager;
 
 import gg.supervisor.core.annotation.Component;
+import gg.supervisor.core.util.Services;
 import lombok.Data;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -10,6 +11,7 @@ import me.whitehatd.aquila.queue.bridge.player.PlayerData;
 import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import me.whitehatd.aquila.queue.redis.dto.MatchStartMessage;
+import me.whitehatd.aquila.queue.util.ServerConfig;
 
 import java.util.*;
 import java.util.concurrent.*;
@@ -265,6 +267,8 @@ public class QueueManager {
             message.setMatchType(key.getMatchType().toString());
             message.setMatchScheduledTime(System.currentTimeMillis());
 
+            ServerConfig config = Services.loadIfPresent(ServerConfig.class);
+            message.setServerName(config.getServerName());
 
             // Add gamemode settings
             Gamemode gamemode = gamemodeManager.getGamemode(key.getGamemodeId());
@@ -309,6 +313,9 @@ public class QueueManager {
             message.setMatchType(MatchType.PARTY_VS_PARTY.toString());
             message.setMatchScheduledTime(System.currentTimeMillis());
             message.setGamemodeId(gamemodeId);
+
+            ServerConfig config = Services.loadIfPresent(ServerConfig.class);
+            message.setServerName(config.getServerName());
 
             List<String> allPlayers = new ArrayList<>();
             allPlayers.addAll(teamAStr);

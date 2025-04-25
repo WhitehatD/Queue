@@ -30,4 +30,6 @@ public class Match {
     private Map<String, PlayerMatchStats> playerStats = new HashMap<>();
 
     private List<String> rolledBackPlayers = new ArrayList<>();
+
+    private String incomingServerName;
 }

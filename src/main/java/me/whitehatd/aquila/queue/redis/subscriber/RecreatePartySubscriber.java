@@ -7,6 +7,7 @@ import lombok.extern.java.Log;
 import me.whitehatd.aquila.queue.bridge.party.Party;
 import me.whitehatd.aquila.queue.bridge.party.PartyManager;
 import me.whitehatd.aquila.queue.redis.dto.RecreatePartyMessage;
+import me.whitehatd.aquila.queue.util.ServerConfig;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import redis.clients.jedis.JedisPubSub;
@@ -18,7 +19,10 @@ public class RecreatePartySubscriber extends JedisPubSub {
 
     @Override
     public void onMessage(String channel, String message) {
-        if (!"queue.party.recreate".equals(channel)) return;
+        ServerConfig config     = Services.loadIfPresent(ServerConfig.class);
+        String incomingChannel = "queue.party.recreate." + config.getServerName();
+
+        if (!incomingChannel.equals(channel)) return;
         try {
             RecreatePartyMessage dto = SupervisorLoader.GSON.fromJson(message, RecreatePartyMessage.class);
 

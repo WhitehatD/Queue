@@ -8,6 +8,7 @@ import gg.supervisor.util.chat.Text;
 import lombok.extern.java.Log;
 import me.whitehatd.aquila.queue.QueuePlugin;
 import me.whitehatd.aquila.queue.redis.SpectateDTO;
+import me.whitehatd.aquila.queue.util.ServerConfig;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import redis.clients.jedis.Jedis;
@@ -20,7 +21,10 @@ public class RedisSpectateResponseSubscriber extends JedisPubSub {
 
     @Override
     public void onMessage(String channel, String message) {
-        if (!"spectate.response".equals(channel)) return;
+        ServerConfig config     = Services.loadIfPresent(ServerConfig.class);
+        String incomingChannel = "spectate.response." + config.getServerName();
+
+        if (!incomingChannel.equals(channel)) return;
         try {
             SpectateDTO dto = SupervisorLoader.GSON.fromJson(message, SpectateDTO.class);
 

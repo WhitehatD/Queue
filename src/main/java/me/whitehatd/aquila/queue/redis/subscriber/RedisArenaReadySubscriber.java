@@ -7,6 +7,7 @@ import gg.supervisor.core.util.Services;
 import lombok.extern.java.Log;
 import me.whitehatd.aquila.queue.QueuePlugin;
 import me.whitehatd.aquila.queue.redis.dto.ArenaReadyMessage;
+import me.whitehatd.aquila.queue.util.ServerConfig;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import redis.clients.jedis.JedisPubSub;
@@ -20,7 +21,13 @@ public class RedisArenaReadySubscriber extends JedisPubSub {
 
     @Override
     public void onMessage(String channel, String message) {
-        if (!"arena.ready".equals(channel)) return;
+        ServerConfig config     = Services.loadIfPresent(ServerConfig.class);
+        String incomingChannel = "queue.arena.ready." + config.getServerName();
+
+        log.info("Incoming channel: " + incomingChannel);
+        log.info("Message: " + message);
+
+        if (!incomingChannel.equals(channel)) return;
         try {
             ArenaReadyMessage readyMsg = SupervisorLoader.GSON.fromJson(message, ArenaReadyMessage.class);
 
@@ -50,7 +57,7 @@ public class RedisArenaReadySubscriber extends JedisPubSub {
             });
 
         } catch (Exception e) {
-            log.severe("Error processing arena.ready message in queue plugin: " + e.getMessage());
+            log.severe("Error processing queue.arena.ready message in queue plugin: " + e.getMessage());
             e.printStackTrace();
         }
     }
