@@ -170,7 +170,6 @@ public class PartyCommand extends BaseCommand {
     }
 
     @Subcommand("duel")
-    @CommandPermission("aquila.party.duel")
     @CommandCompletion("@players")
     @Description("Challenge another party to a duel (leader only)")
     public void duel(Player player, String targetPlayerName) {
