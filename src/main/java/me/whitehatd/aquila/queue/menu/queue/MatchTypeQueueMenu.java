@@ -15,6 +15,7 @@ import me.whitehatd.aquila.queue.manager.QueueManager;
 import org.bukkit.Material;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
@@ -27,6 +28,7 @@ public class MatchTypeQueueMenu extends PersonalizedMenu {
     private final GamemodeManager gamemodeManager;
     private final QueueManager queueManager;
     private boolean ranked = false; // Default to unranked
+    private int pingDifference = 0; // Default to infinite ping difference
     private BukkitTask refreshTask;
     private final Gamemode selectedGamemode;
 
@@ -43,7 +45,7 @@ public class MatchTypeQueueMenu extends PersonalizedMenu {
                 .add(" 1 2 3 4 ")
                 .add("         ")
                 .add("    r    ")
-                .add("         ")
+                .add("    p    ")
                 .add("        b")
                 .build());
 
@@ -83,6 +85,28 @@ public class MatchTypeQueueMenu extends PersonalizedMenu {
                     redraw();
                 }));
 
+        // Add ping difference button
+        getDecorator().add('p', ItemBuilder.from(Material.CLOCK)
+                .name("&bPing Difference: &e" + (pingDifference == 0 ? "∞" : pingDifference))
+                .lore(List.of(
+                        Text.translate("&7Current ping difference: &e" + (pingDifference == 0 ? "∞" : pingDifference + "ms")),
+                        Text.translate(""),
+                        Text.translate("&7Left-click to &aincrease &7by 10ms"),
+                        Text.translate("&7Right-click to &cdecrease &7by 10ms"),
+                        Text.translate(""),
+                        Text.translate("&7When set to &e∞&7, there's no ping restriction")
+                ))
+                .menuItem(event -> {
+                    if (event.getClick() == ClickType.LEFT) {
+                        // Left-click: increase by 10
+                        pingDifference += 10;
+                    } else if (event.getClick() == ClickType.RIGHT) {
+                        // Right-click: decrease by 10, but not below 0
+                        pingDifference = Math.max(0, pingDifference - 10);
+                    }
+                    redraw();
+                }));
+
         // Add back button
         getDecorator().add('b', ItemBuilder.from(Material.BARRIER)
                 .name("&cBack")
@@ -107,7 +131,8 @@ public class MatchTypeQueueMenu extends PersonalizedMenu {
                     selectedGamemode.getId());
             lore.add("&7Players in queue: &e" + queueSize);
 
-
+        // Add ping difference info
+        lore.add("&7Ping difference: &e" + (pingDifference == 0 ? "∞" : pingDifference + "ms"));
         lore.add("");
         lore.add("&eClick to join queue");
 
@@ -123,12 +148,15 @@ public class MatchTypeQueueMenu extends PersonalizedMenu {
                         return;
                     }
 
-                    // Join the queue
+                    // Join the queue with the current ping difference setting
+                    // If pingDifference is 0, we pass 1000 to represent "infinite" ping difference
+                    int maxPingDiff = pingDifference == 0 ? 1000 : pingDifference;
                     boolean joined = queueManager.addToQueue(
                             getPlayer().getUniqueId(),
                             matchType,
                             ranked,
-                            selectedGamemode.getId());
+                            selectedGamemode.getId(),
+                            maxPingDiff);
 
                     if (joined) {
                         getPlayer().sendMessage(Text.translate("&aJoined queue for " +

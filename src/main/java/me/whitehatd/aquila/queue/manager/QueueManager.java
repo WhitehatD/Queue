@@ -12,6 +12,7 @@ import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import me.whitehatd.aquila.queue.redis.dto.MatchStartMessage;
 import me.whitehatd.aquila.queue.util.ServerConfig;
+import org.bukkit.Bukkit;
 
 import java.util.*;
 import java.util.concurrent.*;
@@ -117,13 +118,11 @@ public class QueueManager {
     /**
      * Adds a player to a queue with a specific gamemode
      */
-    public boolean addToQueue(UUID playerId, MatchType matchType, boolean ranked, String gamemodeId) {
-        // Check if player is already in a queue
+    public boolean addToQueue(UUID playerId, MatchType matchType, boolean ranked, String gamemodeId, int maxPingDifference) {
         if (playerQueue.containsKey(playerId)) {
             return false;
         }
 
-        // Validate gamemode exists and supports the match type
         Gamemode gamemode = gamemodeManager.getGamemode(gamemodeId);
         if (gamemode == null || !gamemode.isEnabled() || !gamemode.getAvailableMatchTypes().contains(matchType)) {
             log.warn("Invalid gamemode or match type for queueing: {} / {}", gamemodeId, matchType);
@@ -131,16 +130,12 @@ public class QueueManager {
         }
 
         QueueKey key = new QueueKey(matchType, ranked, gamemodeId);
-
-        // Initialize or get the queue
         Queue<QueueEntry> queue = queues.computeIfAbsent(key, k -> new LinkedBlockingQueue<>());
 
-        // Create queue entry and add player
-        QueueEntry entry = new QueueEntry(playerId, System.currentTimeMillis());
+        QueueEntry entry = new QueueEntry(playerId, System.currentTimeMillis(), maxPingDifference);
         queue.add(entry);
         playerQueue.put(playerId, key);
 
-        // Initialize ELO range for ranked matches
         if (ranked) {
             playerEloRangeCache.put(playerId, initialEloRange);
         }
@@ -211,16 +206,25 @@ public class QueueManager {
 
                 // Check if players are within ELO range
                 if (Math.abs(player1Elo - player2Elo) <= eloRange) {
-                    // Found a match!
-                    if (queue.remove(entry1) && queue.remove(entry2)) {
-                        playerQueue.remove(player1Id);
-                        playerQueue.remove(player2Id);
-                        playerEloRangeCache.remove(player1Id);
-                        playerEloRangeCache.remove(player2Id);
+                    // Found a match. Check for ping difference
 
-                        // Create teams for the match
-                        createMatch(key, List.of(player1Id), List.of(player2Id));
-                        break;
+                    int ping1 = Objects.requireNonNull(Bukkit.getPlayer(entry1.getPlayerId())).getPing();
+                    int ping2 = Objects.requireNonNull(Bukkit.getPlayer(entry2.getPlayerId())).getPing();
+
+                    int allowedDiff = Math.min(entry1.getMaxPingDifference(), entry2.getMaxPingDifference());
+
+                    // Found actual match
+                    if (Math.abs(ping1 - ping2) <= allowedDiff) {
+                        if (queue.remove(entry1) && queue.remove(entry2)) {
+                            playerQueue.remove(player1Id);
+                            playerQueue.remove(player2Id);
+                            playerEloRangeCache.remove(player1Id);
+                            playerEloRangeCache.remove(player2Id);
+
+                            // Create teams for the match
+                            createMatch(key, List.of(player1Id), List.of(player2Id));
+                            break;
+                        }
                     }
                 }
             }
@@ -242,8 +246,18 @@ public class QueueManager {
                 playerQueue.remove(player1Id);
                 playerQueue.remove(player2Id);
 
-                // Create teams for the match
-                createMatch(key, List.of(player1Id), List.of(player2Id));
+                int ping1 = Objects.requireNonNull(Bukkit.getPlayer(entry1.getPlayerId())).getPing();
+                int ping2 = Objects.requireNonNull(Bukkit.getPlayer(entry2.getPlayerId())).getPing();
+
+                int allowedDiff = Math.min(entry1.getMaxPingDifference(), entry2.getMaxPingDifference());
+
+                // Found actual match
+                if (Math.abs(ping1 - ping2) <= allowedDiff) {
+                    // Create teams for the match
+                    createMatch(key, List.of(player1Id), List.of(player2Id));
+                }
+
+
             } else {
                 break;
             }
@@ -542,5 +556,6 @@ public class QueueManager {
     public static class QueueEntry {
         private final UUID playerId;
         private final long joinTime;
+        private final int maxPingDifference;
     }
 }
