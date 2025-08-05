@@ -9,6 +9,7 @@ import gg.supervisor.menu.guis.impl.PersonalizedMenu;
 import gg.supervisor.menu.builder.ItemBuilder;
 import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.bridge.gamemode.GamemodeRepository;
+import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import me.whitehatd.aquila.queue.bridge.tournament.Tournament;
 import me.whitehatd.aquila.queue.bridge.tournament.TournamentRepository;
 import me.whitehatd.aquila.queue.bridge.tournament.TournamentRound;
@@ -30,6 +31,7 @@ public class TournamentHistoryMenu extends PersonalizedMenu {
 
     private final Player player;
     private final TournamentRepository tournamentRepository;
+    private final PlayerRepository playerRepository;
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("MM/dd/yyyy HH:mm");
 
     public TournamentHistoryMenu(Player player) {
@@ -37,6 +39,7 @@ public class TournamentHistoryMenu extends PersonalizedMenu {
                 InteractionModifier.VALUES);
         this.player = player;
         this.tournamentRepository = Services.loadIfPresent(TournamentRepository.class);
+        this.playerRepository = Services.loadIfPresent(PlayerRepository.class);
 
         getDecorator().decorate(new SchemaBuilder()
                 .add("x        ")
@@ -106,7 +109,6 @@ public class TournamentHistoryMenu extends PersonalizedMenu {
 
     /**
      * Helper method to determine the winning team from the tournament's final round.
-     * This example assumes a single match in the final round.
      */
     private String getWinnerString(Tournament t) {
         if (t.getRounds() == null || t.getRounds().isEmpty()) {
@@ -129,7 +131,7 @@ public class TournamentHistoryMenu extends PersonalizedMenu {
         }
         // Convert player UUID strings to names
         return winnerTeam.stream()
-                .map(uuid -> Bukkit.getOfflinePlayer(java.util.UUID.fromString(uuid)).getName())
+                .map(uuid -> playerRepository.find(uuid).getPlayerName())
                 .collect(Collectors.joining(", "));
     }
 }

@@ -7,6 +7,7 @@ import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.util.Services;
 import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.bridge.party.PartyChatManager;
+import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import me.whitehatd.aquila.queue.manager.QueueManager;
 import me.whitehatd.aquila.queue.menu.party.PartyDuelMenu;
 import me.whitehatd.aquila.queue.bridge.party.Party;
@@ -27,10 +28,12 @@ import java.util.UUID;
 public class PartyCommand extends BaseCommand {
 
     private final PartyManager partyManager;
+    private final PlayerRepository playerRepository;
 
-    public PartyCommand(PaperCommandManager manager, PartyManager partyManager) {
+    public PartyCommand(PaperCommandManager manager, PartyManager partyManager, PlayerRepository playerRepository) {
         manager.registerCommand(this);
         this.partyManager = partyManager;
+        this.playerRepository = playerRepository;
     }
 
     @Default
@@ -64,14 +67,14 @@ public class PartyCommand extends BaseCommand {
         if (party == null) {
             player.sendMessage(Text.translate("&cNo party found for " + id));
         } else {
-            player.sendMessage(Text.translate("&aParty Leader: " + Bukkit.getOfflinePlayer(UUID.fromString(party.getLeader())).getName()));
+            player.sendMessage(Text.translate("&aParty Leader: " + playerRepository.find(party.getLeader()).getPlayerName()));
             player.sendMessage(Text.translate("&aMembers: " + party.getMembers().stream()
                     .filter(member -> !member.equalsIgnoreCase(party.getLeader()))
                     .map(
-                            member -> Bukkit.getOfflinePlayer(UUID.fromString(member)).getName()).toList()));
+                            member -> playerRepository.find(member).getPlayerName()).toList()));
             if (!party.getPendingInvites().isEmpty()) {
                 player.sendMessage(Text.translate("&aPending Invites: " + party.getPendingInvites().keySet().stream().map(
-                        member -> Bukkit.getOfflinePlayer(UUID.fromString(member)).getName()).toList()));
+                        member -> playerRepository.find(member).getPlayerName()).toList()));
             }
         }
     }

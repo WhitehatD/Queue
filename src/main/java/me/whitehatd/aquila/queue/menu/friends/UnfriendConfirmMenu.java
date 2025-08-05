@@ -9,13 +9,11 @@ import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.bridge.player.Friend;
 import me.whitehatd.aquila.queue.bridge.player.PlayerData;
 import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
 import java.util.List;
-import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class UnfriendConfirmMenu extends PersonalizedMenu {
 
@@ -40,8 +38,8 @@ public class UnfriendConfirmMenu extends PersonalizedMenu {
     }
 
     private void populateMenu() {
-        OfflinePlayer offlineFriend = Bukkit.getOfflinePlayer(UUID.fromString(friend.getFriendId()));
-        String friendName = offlineFriend.getName() != null ? offlineFriend.getName() : "Unknown Player";
+        AtomicReference<PlayerRepository> playerRepository = new AtomicReference<>(Services.loadIfPresent(PlayerRepository.class));
+        String friendName = playerRepository.get().find(friend.getFriendId()).getPlayerName();
 
         // Player head with confirmation message
         getDecorator().add('h', ItemBuilder.from(Material.PLAYER_HEAD)
@@ -65,9 +63,9 @@ public class UnfriendConfirmMenu extends PersonalizedMenu {
 
 
                     // Save to database
-                    PlayerRepository playerRepository = Services.loadIfPresent(PlayerRepository.class);
-                    playerRepository.save(player.getUniqueId().toString(), playerData);
-                    playerRepository.save(friend.getFriendId(), friendData);
+                    playerRepository.set(Services.loadIfPresent(PlayerRepository.class));
+                    playerRepository.get().save(player.getUniqueId().toString(), playerData);
+                    playerRepository.get().save(friend.getFriendId(), friendData);
 
                     // Notify player
                     player.sendMessage(Text.translate("&c" + friendName + " has been removed from your friends list."));

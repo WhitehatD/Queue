@@ -1,6 +1,7 @@
 package me.whitehatd.aquila.queue.util;
 
 import gg.supervisor.configuration.yaml.YamlConfigService;
+import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.annotation.Configuration;
 import lombok.Data;
 

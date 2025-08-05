@@ -26,6 +26,7 @@ dependencies {
     // Lombok dependencies
     compileOnly("org.projectlombok:lombok:edge-SNAPSHOT")
     annotationProcessor("org.projectlombok:lombok:edge-SNAPSHOT")
+    compileOnly("net.luckperms:api:5.4")
 
     // Paper API for Minecraft
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")

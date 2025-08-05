@@ -75,7 +75,7 @@ public class FriendsMenu extends PersonalizedMenu {
                         PlayerData friendData = repository.find(friend.getFriendId());
 
                         OfflinePlayer offlineFriend = Bukkit.getOfflinePlayer(UUID.fromString(friend.getFriendId()));
-                        String friendName = offlineFriend.getName() != null ? offlineFriend.getName() : "Unknown Player";
+                        String friendName = playerData.getPlayerName();
 
                         List<String> lore = new ArrayList<>();
                         lore.add("&7Friends since: &e" + formatTimestamp(friend.getFriendsSince()));

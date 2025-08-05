@@ -1,5 +1,6 @@
 package me.whitehatd.aquila.queue.manager;
 
+import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.util.Services;
 import lombok.extern.java.Log;
 import me.whitehatd.aquila.queue.util.SpectateUtil;
@@ -19,6 +20,7 @@ import java.util.concurrent.TimeUnit;
  * if the tracked user is in a match, we send a spectate request for the tracker.
  */
 @Log
+@Component
 public class TrackingManager {
 
     private final ScheduledExecutorService scheduledExecutor;

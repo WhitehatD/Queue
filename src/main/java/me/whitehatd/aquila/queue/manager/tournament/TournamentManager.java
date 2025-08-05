@@ -1,6 +1,7 @@
 package me.whitehatd.aquila.queue.manager.tournament;
 
 import com.google.common.collect.ImmutableMap;
+import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.loader.SupervisorLoader;
 import gg.supervisor.core.util.Services;
 import me.whitehatd.aquila.queue.bridge.tournament.Tournament;
@@ -14,6 +15,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
+@Component
 public class TournamentManager {
     private final RedisPublisher redis;
     private final TournamentRepository repo;

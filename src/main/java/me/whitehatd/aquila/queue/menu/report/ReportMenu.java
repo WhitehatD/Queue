@@ -12,6 +12,7 @@ import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.QueuePlugin;
 import me.whitehatd.aquila.queue.bridge.match.Match;
 import me.whitehatd.aquila.queue.bridge.match.MatchRepository;
+import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import me.whitehatd.aquila.queue.objects.report.Report;
 import me.whitehatd.aquila.queue.objects.report.ReportRepository;
 import org.bukkit.Bukkit;
@@ -70,11 +71,12 @@ public class ReportMenu extends GlobalMenu {
                     .name(Text.translate("&cNo reports available"))
                     .menuItem());
         } else {
+            PlayerRepository playerRepo = Services.loadIfPresent(PlayerRepository.class);
             for (Report report : reports) {
                 String reportTimeStr = dateFormat.format(report.getReportTime());
                 List<String> lore = new ArrayList<>(List.of(
                         "&7Reported at: &e" + reportTimeStr,
-                        "&7Reporter: &e" + Bukkit.getOfflinePlayer(UUID.fromString(report.getReporterId())).getName(),
+                        "&7Reporter: &e" + playerRepo.find(report.getReporterId()).getPlayerName(),
                         "&7Match ID: &e" + report.getMatchId(),
                         "",
                         "&7Reason: "

@@ -9,44 +9,97 @@ import me.whitehatd.aquila.queue.bridge.gamemode.Gamemode;
 import me.whitehatd.aquila.queue.bridge.match.MatchType;
 import me.whitehatd.aquila.queue.bridge.player.PlayerData;
 import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
+import me.whitehatd.aquila.queue.objects.priority.PriorityQueueRepository;
+import me.whitehatd.aquila.queue.objects.priority.RankPriority;
 import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import me.whitehatd.aquila.queue.redis.dto.MatchStartMessage;
 import me.whitehatd.aquila.queue.util.ServerConfig;
+import net.luckperms.api.LuckPerms;
+import net.luckperms.api.model.user.User;
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.stream.Collectors;
+import java.util.concurrent.ThreadLocalRandom;
 
-@Slf4j
 @Component
+@Slf4j
 public class QueueManager {
 
     private final PlayerRepository playerRepository;
     private final RedisPublisher redisPublisher;
     private final ExecutorService queueProcessorExecutor;
     private final ScheduledExecutorService scheduledExecutor;
+    private final ScheduledExecutorService eloRangeUpdateExecutor;
+    private final PriorityQueueRepository priorityQueueRepository;
 
+    // Thread-safe data structures with optimized access patterns
     @Getter
-    private final Map<QueueKey, Queue<QueueEntry>> queues = new ConcurrentHashMap<>();
+    private final Map<QueueKey, PriorityBlockingQueue<QueueEntry>> queues = new ConcurrentHashMap<>();
     private final Map<UUID, QueueKey> playerQueue = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> playerEloCache = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> playerEloRangeCache = new ConcurrentHashMap<>();
-    private final int initialEloRange = 20;
-    private final int maxEloRange = 400;
-    private final int eloRangeStep = 30;
-    private final long eloRangeIncrementMs = 10000; // 10 seconds
+    private final Map<UUID, Long> playerJoinTimeCache = new ConcurrentHashMap<>();
+    private final Map<String, RankPriority> rankPriorityCache = new ConcurrentHashMap<>();
+
+    // Optimized ping cache with expiration
+    private final Map<UUID, PingData> pingCache = new ConcurrentHashMap<>();
+    private final ReadWriteLock queueLock = new ReentrantReadWriteLock();
+    private final AtomicBoolean isShuttingDown = new AtomicBoolean(false);
+
+    // Configuration constants
+    private static final int INITIAL_ELO_RANGE = 20;
+    private static final int MAX_ELO_RANGE = 400;
+    private static final int ELO_RANGE_STEP = 30;
+    private static final long ELO_RANGE_INCREMENT_MS = 10000; // 10 seconds
+    private static final long PING_CACHE_EXPIRY_MS = 5000; // 5 seconds
+    private static final int MAX_PROCESSING_TIME_MS = 100; // Max time per queue processing cycle
+
+    private final ServerConfig serverConfig;
+
     private GamemodeManager gamemodeManager;
 
     public QueueManager(PlayerRepository playerRepository,
-                        RedisPublisher redisPublisher) {
+                        PriorityQueueRepository priorityQueueRepository,
+                        RedisPublisher redisPublisher, ServerConfig serverConfig) {
         this.playerRepository = playerRepository;
         this.redisPublisher = redisPublisher;
-        this.queueProcessorExecutor = Executors.newCachedThreadPool();
-        this.scheduledExecutor = Executors.newScheduledThreadPool(1);
+        this.priorityQueueRepository = priorityQueueRepository;
+        this.serverConfig = serverConfig;
 
+        // Optimized thread pools
+        this.queueProcessorExecutor = Executors.newFixedThreadPool(
+            Math.max(2, Runtime.getRuntime().availableProcessors() / 2),
+            r -> {
+                Thread t = new Thread(r, "QueueProcessor");
+                t.setDaemon(true);
+                return t;
+            });
 
-        // Start periodic queue processing
+        this.scheduledExecutor = Executors.newScheduledThreadPool(2,
+            r -> {
+                Thread t = new Thread(r, "QueueScheduler");
+                t.setDaemon(true);
+                return t;
+            });
+
+        this.eloRangeUpdateExecutor = Executors.newSingleThreadScheduledExecutor(
+            r -> {
+                Thread t = new Thread(r, "EloRangeUpdater");
+                t.setDaemon(true);
+                return t;
+            });
+
+        // Start services
         startQueueProcessor();
+        startEloRangeUpdater();
+        startPingCacheCleaner();
+        loadRankPriorityCache();
     }
 
     public void initialize(GamemodeManager gamemodeManager) {
@@ -54,21 +107,115 @@ public class QueueManager {
     }
 
     /**
-     * Start periodic queue processing
+     * Load rank priorities into cache for faster access
      */
-    private void startQueueProcessor() {
-        scheduledExecutor.scheduleAtFixedRate(this::processAllQueues, 500, 500, TimeUnit.MILLISECONDS);
-    }
-
-    /**
-     * Process all active queues
-     */
-    private void processAllQueues() {
-        for (QueueKey key : new HashSet<>(queues.keySet())) {
-            queueProcessorExecutor.submit(() -> processQueue(key));
+    private void loadRankPriorityCache() {
+        try {
+            Collection<RankPriority> priorities = priorityQueueRepository.values();
+            rankPriorityCache.clear();
+            for (RankPriority priority : priorities) {
+                rankPriorityCache.put(priority.getRankName(), priority);
+            }
+            log.info("Loaded {} rank priorities into cache", rankPriorityCache.size());
+        } catch (Exception e) {
+            log.error("Failed to load rank priority cache", e);
         }
     }
 
+    /**
+     * Start optimized queue processing with better scheduling
+     */
+    private void startQueueProcessor() {
+        scheduledExecutor.scheduleWithFixedDelay(this::processAllQueues, 250, 250, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Start ELO range updater for better matchmaking
+     */
+    private void startEloRangeUpdater() {
+        eloRangeUpdateExecutor.scheduleAtFixedRate(this::updateEloRanges,
+            ELO_RANGE_INCREMENT_MS, ELO_RANGE_INCREMENT_MS, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Start ping cache cleaner to prevent memory leaks
+     */
+    private void startPingCacheCleaner() {
+        scheduledExecutor.scheduleAtFixedRate(this::cleanExpiredPingCache,
+            30000, 30000, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Clean expired ping cache entries
+     */
+    private void cleanExpiredPingCache() {
+        long now = System.currentTimeMillis();
+        pingCache.entrySet().removeIf(entry ->
+            now - entry.getValue().timestamp > PING_CACHE_EXPIRY_MS);
+    }
+
+    /**
+     * Update ELO ranges for players in queue
+     */
+    private void updateEloRanges() {
+        if (isShuttingDown.get()) return;
+
+        long now = System.currentTimeMillis();
+        playerJoinTimeCache.forEach((playerId, joinTime) -> {
+            long timeInQueue = now - joinTime;
+            int steps = (int) (timeInQueue / ELO_RANGE_INCREMENT_MS);
+            int newRange = Math.min(INITIAL_ELO_RANGE + (steps * ELO_RANGE_STEP), MAX_ELO_RANGE);
+            playerEloRangeCache.put(playerId, newRange);
+        });
+    }
+
+    /**
+     * Process all active queues with optimized scheduling
+     */
+    private void processAllQueues() {
+        if (isShuttingDown.get()) return;
+
+        queueLock.readLock().lock();
+        try {
+            // Process only non-empty queues
+            List<QueueKey> activeQueues = queues.entrySet().stream()
+                .filter(entry -> entry.getValue().size() >= 2)
+                .map(Map.Entry::getKey)
+                .toList();
+
+            // Submit processing tasks with timeout protection
+            for (QueueKey key : activeQueues) {
+                queueProcessorExecutor.submit(() -> {
+                    try {
+                        processQueueWithTimeout(key);
+                    } catch (Exception e) {
+                        log.error("Error processing queue {}", key, e);
+                    }
+                });
+            }
+        } finally {
+            queueLock.readLock().unlock();
+        }
+    }
+
+    /**
+     * Process queue with timeout protection
+     */
+    private void processQueueWithTimeout(QueueKey key) {
+        long startTime = System.currentTimeMillis();
+
+        try {
+            processQueue(key);
+        } catch (Exception e) {
+            log.error("Exception in queue processing for {}", key, e);
+        }
+
+        long processingTime = System.currentTimeMillis() - startTime;
+        if (processingTime > MAX_PROCESSING_TIME_MS) {
+            log.warn("Queue processing for {} took {}ms (threshold: {}ms)",
+                key, processingTime, MAX_PROCESSING_TIME_MS);
+        }
+    }
 
     /**
      * Creates queues for a newly added gamemode
@@ -76,50 +223,79 @@ public class QueueManager {
     public void addGamemodeQueues(Gamemode gamemode) {
         if (!gamemode.isEnabled()) return;
 
-        for (MatchType matchType : gamemode.getAvailableMatchTypes()) {
-            QueueKey rankedKey = new QueueKey(matchType, true, gamemode.getId());
-            QueueKey unrankedKey = new QueueKey(matchType, false, gamemode.getId());
+        queueLock.writeLock().lock();
+        try {
+            for (MatchType matchType : gamemode.getAvailableMatchTypes()) {
+                QueueKey rankedKey = new QueueKey(matchType, true, gamemode.getId());
+                QueueKey unrankedKey = new QueueKey(matchType, false, gamemode.getId());
 
-            queues.putIfAbsent(rankedKey, new LinkedBlockingQueue<>());
-            queues.putIfAbsent(unrankedKey, new LinkedBlockingQueue<>());
+                queues.putIfAbsent(rankedKey, createOptimizedQueue());
+                queues.putIfAbsent(unrankedKey, createOptimizedQueue());
+            }
+            log.info("Added queues for gamemode: {}", gamemode.getName());
+        } finally {
+            queueLock.writeLock().unlock();
         }
-
-        log.info("Added queues for gamemode: {}", gamemode.getName());
     }
 
     /**
-     * Removes queues for a deleted gamemode
+     * Create optimized priority queue
+     */
+    private PriorityBlockingQueue<QueueEntry> createOptimizedQueue() {
+        return new PriorityBlockingQueue<>(16, (e1, e2) -> {
+            // Primary: Priority (higher first)
+            int priorityCompare = Double.compare(e2.getPriority(), e1.getPriority());
+            if (priorityCompare != 0) return priorityCompare;
+
+            // Secondary: Join time (earlier first)
+            return Long.compare(e1.getJoinTime(), e2.getJoinTime());
+        });
+    }
+
+    /**
+     * Removes queues for a deleted gamemode with proper cleanup
      */
     public void removeGamemodeQueues(String gamemodeId) {
-        // Create a list of keys to remove
-        List<QueueKey> keysToRemove = new ArrayList<>();
+        queueLock.writeLock().lock();
+        try {
+            List<QueueKey> keysToRemove = queues.keySet().stream()
+                .filter(key -> key.getGamemodeId().equals(gamemodeId))
+                .toList();
 
-        for (QueueKey key : queues.keySet()) {
-            if (key.getGamemodeId().equals(gamemodeId)) {
-                keysToRemove.add(key);
-            }
-        }
-
-        // Remove all players from the queues first
-        for (QueueKey key : keysToRemove) {
-            Queue<QueueEntry> queue = queues.get(key);
-            if (queue != null) {
-                for (QueueEntry entry : queue) {
-                    playerQueue.remove(entry.getPlayerId());
+            for (QueueKey key : keysToRemove) {
+                PriorityBlockingQueue<QueueEntry> queue = queues.remove(key);
+                if (queue != null) {
+                    // Clean up player mappings and caches
+                    queue.forEach(entry -> {
+                        UUID playerId = entry.getPlayerId();
+                        playerQueue.remove(playerId);
+                        playerEloRangeCache.remove(playerId);
+                        playerJoinTimeCache.remove(playerId);
+                    });
+                    queue.clear();
                 }
-                queue.clear();
-                queues.remove(key);
             }
-        }
 
-        log.info("Removed {} queues for gamemode: {}", keysToRemove.size(), gamemodeManager.getGamemode(gamemodeId).getName());
+            String gamemodeName = gamemodeManager != null && gamemodeManager.getGamemode(gamemodeId) != null
+                ? gamemodeManager.getGamemode(gamemodeId).getName()
+                : gamemodeId;
+            log.info("Removed {} queues for gamemode: {}", keysToRemove.size(), gamemodeName);
+        } finally {
+            queueLock.writeLock().unlock();
+        }
     }
 
     /**
-     * Adds a player to a queue with a specific gamemode
+     * Adds a player to a queue with optimized validation and caching
      */
     public boolean addToQueue(UUID playerId, MatchType matchType, boolean ranked, String gamemodeId, int maxPingDifference) {
         if (playerQueue.containsKey(playerId)) {
+            return false;
+        }
+
+        // Validate gamemode and match type
+        if (gamemodeManager == null) {
+            log.error("GamemodeManager not initialized");
             return false;
         }
 
@@ -130,137 +306,309 @@ public class QueueManager {
         }
 
         QueueKey key = new QueueKey(matchType, ranked, gamemodeId);
-        Queue<QueueEntry> queue = queues.computeIfAbsent(key, k -> new LinkedBlockingQueue<>());
+        long joinTime = System.currentTimeMillis();
 
-        QueueEntry entry = new QueueEntry(playerId, System.currentTimeMillis(), maxPingDifference);
-        queue.add(entry);
-        playerQueue.put(playerId, key);
+        queueLock.readLock().lock();
+        try {
+            PriorityBlockingQueue<QueueEntry> queue = queues.computeIfAbsent(key, k -> createOptimizedQueue());
+            QueueEntry entry = new QueueEntry(playerId, joinTime, maxPingDifference);
 
-        if (ranked) {
-            playerEloRangeCache.put(playerId, initialEloRange);
+            // Set player priority with caching
+            setPlayerPriority(entry, playerId);
+
+            // Add to queue and update caches atomically
+            queue.add(entry);
+            playerQueue.put(playerId, key);
+            playerJoinTimeCache.put(playerId, joinTime);
+
+            if (ranked) {
+                playerEloRangeCache.put(playerId, INITIAL_ELO_RANGE);
+            }
+
+            return true;
+        } finally {
+            queueLock.readLock().unlock();
         }
-
-        return true;
     }
 
     /**
-     * Removes a player from their current queue
+     * Set player priority with optimized caching
+     */
+    private void setPlayerPriority(QueueEntry entry, UUID playerId) {
+        Player player = Bukkit.getPlayer(playerId);
+        if (player == null) return;
+
+        try {
+            var registration = Bukkit.getServicesManager()
+                    .getRegistration(net.luckperms.api.LuckPerms.class);
+
+            if (registration != null) {
+                LuckPerms luckPerms = registration.getProvider();
+                User user = luckPerms.getUserManager().getUser(playerId);
+                if (user != null) {
+                    String primaryGroup = user.getPrimaryGroup();
+                    RankPriority rankPriority = rankPriorityCache.get(primaryGroup);
+
+                    if (rankPriority != null) {
+                        entry.setPriority(rankPriority.getPriority());
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Failed to get LuckPerms group for player {}: {}", playerId, e.getMessage());
+        }
+    }
+
+    /**
+     * Removes a player from their current queue with complete cleanup
      */
     public boolean removeFromQueue(UUID playerId) {
-        QueueKey key = playerQueue.get(playerId);
+        QueueKey key = playerQueue.remove(playerId);
         if (key == null) {
             return false;
         }
 
-        Queue<QueueEntry> queue = queues.get(key);
-        if (queue == null) {
-            playerQueue.remove(playerId);
-            return false;
+        queueLock.readLock().lock();
+        try {
+            PriorityBlockingQueue<QueueEntry> queue = queues.get(key);
+            if (queue == null) {
+                return false;
+            }
+
+            // Remove from queue and clean up caches
+            boolean removed = queue.removeIf(entry -> entry.getPlayerId().equals(playerId));
+            if (removed) {
+                playerEloRangeCache.remove(playerId);
+                playerJoinTimeCache.remove(playerId);
+                pingCache.remove(playerId);
+            }
+
+            return removed;
+        } finally {
+            queueLock.readLock().unlock();
         }
-
-        // Remove player from queue
-        boolean removed = queue.removeIf(entry -> entry.getPlayerId().equals(playerId));
-        playerQueue.remove(playerId);
-        playerEloRangeCache.remove(playerId);
-
-        return removed;
     }
 
     /**
-     * Process a queue to find potential matches
+     * Process a queue to find potential matches with optimized algorithms
      */
     private void processQueue(QueueKey key) {
-        Queue<QueueEntry> queue = queues.get(key);
+        PriorityBlockingQueue<QueueEntry> queue = queues.get(key);
         if (queue == null || queue.size() < 2) {
             return;
         }
 
         // Match logic depends on queue type
         if (key.isRanked()) {
-            processRankedQueue(key, queue);
+            processRankedQueueOptimized(key, queue);
         } else {
-            processUnrankedQueue(key, queue);
+            processUnrankedQueueOptimized(key, queue);
         }
     }
 
     /**
-     * Process a ranked queue using ELO-based matching
+     * Optimized ranked queue processing with better algorithmic complexity
      */
-    private void processRankedQueue(QueueKey key, Queue<QueueEntry> queue) {
-        List<QueueEntry> entries = new ArrayList<>(queue);
+    private void processRankedQueueOptimized(QueueKey key, PriorityBlockingQueue<QueueEntry> queue) {
+        int teamSize = getTeamSizeForMatchType(key.getMatchType());
+        if (queue.size() < teamSize * 2) return;
 
-        for (int i = 0; i < entries.size(); i++) {
-            QueueEntry entry1 = entries.get(i);
-            if (!queue.contains(entry1)) continue; // Entry might have been removed
+        // Convert to array for faster access - O(n) instead of repeated O(n) operations
+        QueueEntry[] entries = queue.toArray(new QueueEntry[0]);
 
-            UUID player1Id = entry1.getPlayerId();
-            int player1Elo = getPlayerElo(player1Id);
-            int eloRange = getCurrentEloRange(player1Id);
+        // Pre-calculate ELO values and ranges to avoid repeated calls
+        Map<UUID, Integer> eloMap = new HashMap<>();
+        Map<UUID, Integer> rangeMap = new HashMap<>();
 
-            for (int j = i + 1; j < entries.size(); j++) {
-                QueueEntry entry2 = entries.get(j);
-                if (!queue.contains(entry2)) continue;
+        for (QueueEntry entry : entries) {
+            UUID playerId = entry.getPlayerId();
+            eloMap.put(playerId, getPlayerElo(playerId));
+            rangeMap.put(playerId, getCurrentEloRange(playerId));
+        }
 
-                UUID player2Id = entry2.getPlayerId();
-                int player2Elo = getPlayerElo(player2Id);
+        // Try to form matches with optimized team building
+        for (int i = 0; i < entries.length && (entries.length - i) >= teamSize * 2; i++) {
+            QueueEntry anchor = entries[i];
+            if (!queue.contains(anchor)) continue;
 
-                // Check if players are within ELO range
-                if (Math.abs(player1Elo - player2Elo) <= eloRange) {
-                    // Found a match. Check for ping difference
-
-                    int ping1 = Objects.requireNonNull(Bukkit.getPlayer(entry1.getPlayerId())).getPing();
-                    int ping2 = Objects.requireNonNull(Bukkit.getPlayer(entry2.getPlayerId())).getPing();
-
-                    int allowedDiff = Math.min(entry1.getMaxPingDifference(), entry2.getMaxPingDifference());
-
-                    // Found actual match
-                    if (Math.abs(ping1 - ping2) <= allowedDiff) {
-                        if (queue.remove(entry1) && queue.remove(entry2)) {
-                            playerQueue.remove(player1Id);
-                            playerQueue.remove(player2Id);
-                            playerEloRangeCache.remove(player1Id);
-                            playerEloRangeCache.remove(player2Id);
-
-                            // Create teams for the match
-                            createMatch(key, List.of(player1Id), List.of(player2Id));
-                            break;
-                        }
-                    }
-                }
+            List<QueueEntry> match = buildOptimalMatch(entries, i, teamSize, eloMap, rangeMap, queue);
+            if (match != null) {
+                createMatchFromEntries(key, match, queue);
+                break; // Process one match per cycle for fairness
             }
         }
     }
 
     /**
-     * Process an unranked queue using first-come-first-served matching
+     * Build optimal match with advanced algorithms
      */
-    private void processUnrankedQueue(QueueKey key, Queue<QueueEntry> queue) {
-        while (queue.size() >= 2) {
-            QueueEntry entry1 = queue.poll();
-            QueueEntry entry2 = queue.poll();
+    private List<QueueEntry> buildOptimalMatch(QueueEntry[] entries, int startIndex, int teamSize,
+                                             Map<UUID, Integer> eloMap, Map<UUID, Integer> rangeMap,
+                                             PriorityBlockingQueue<QueueEntry> queue) {
 
-            if (entry1 != null && entry2 != null) {
-                UUID player1Id = entry1.getPlayerId();
-                UUID player2Id = entry2.getPlayerId();
+        QueueEntry anchor = entries[startIndex];
+        int anchorElo = eloMap.get(anchor.getPlayerId());
+        int eloRange = rangeMap.get(anchor.getPlayerId());
 
-                playerQueue.remove(player1Id);
-                playerQueue.remove(player2Id);
+        List<QueueEntry> teamA = new ArrayList<>();
+        List<QueueEntry> teamB = new ArrayList<>();
 
-                int ping1 = Objects.requireNonNull(Bukkit.getPlayer(entry1.getPlayerId())).getPing();
-                int ping2 = Objects.requireNonNull(Bukkit.getPlayer(entry2.getPlayerId())).getPing();
+        teamA.add(anchor);
 
-                int allowedDiff = Math.min(entry1.getMaxPingDifference(), entry2.getMaxPingDifference());
+        // Build team A with ELO-compatible players
+        for (int i = startIndex + 1; i < entries.length && teamA.size() < teamSize; i++) {
+            QueueEntry candidate = entries[i];
+            if (!queue.contains(candidate)) continue;
 
-                // Found actual match
-                if (Math.abs(ping1 - ping2) <= allowedDiff) {
-                    // Create teams for the match
-                    createMatch(key, List.of(player1Id), List.of(player2Id));
+            int candidateElo = eloMap.get(candidate.getPlayerId());
+            if (Math.abs(anchorElo - candidateElo) <= eloRange) {
+                teamA.add(candidate);
+            }
+        }
+
+        if (teamA.size() < teamSize) return null;
+
+        // Calculate team A average ELO
+        double teamAAvgElo = teamA.stream()
+            .mapToInt(entry -> eloMap.get(entry.getPlayerId()))
+            .average()
+            .orElse(anchorElo);
+
+        // Build team B with balanced ELO
+        Set<UUID> teamAIds = teamA.stream()
+            .map(QueueEntry::getPlayerId)
+            .collect(Collectors.toSet());
+
+        for (QueueEntry candidate : entries) {
+            if (teamB.size() >= teamSize) break;
+            if (teamAIds.contains(candidate.getPlayerId()) || !queue.contains(candidate)) continue;
+
+            int candidateElo = eloMap.get(candidate.getPlayerId());
+            if (Math.abs(teamAAvgElo - candidateElo) <= eloRange) {
+                teamB.add(candidate);
+            }
+        }
+
+        if (teamB.size() < teamSize) return null;
+
+        // Verify ping compatibility with cached values
+        List<QueueEntry> allPlayers = new ArrayList<>(teamA);
+        allPlayers.addAll(teamB);
+
+        if (!isPingCompatible(allPlayers)) return null;
+
+        return allPlayers;
+    }
+
+    /**
+     * Optimized ping compatibility check with caching
+     */
+    private boolean isPingCompatible(List<QueueEntry> players) {
+        long now = System.currentTimeMillis();
+
+        // Update ping cache for players
+        for (QueueEntry entry : players) {
+            UUID playerId = entry.getPlayerId();
+            PingData cached = pingCache.get(playerId);
+
+            if (cached == null || (now - cached.timestamp) > PING_CACHE_EXPIRY_MS) {
+                Player player = Bukkit.getPlayer(playerId);
+                if (player == null) return false;
+
+                pingCache.put(playerId, new PingData(player.getPing(), now));
+            }
+        }
+
+        // Check compatibility with cached values
+        for (int i = 0; i < players.size() - 1; i++) {
+            for (int j = i + 1; j < players.size(); j++) {
+                QueueEntry playerA = players.get(i);
+                QueueEntry playerB = players.get(j);
+
+                PingData pingA = pingCache.get(playerA.getPlayerId());
+                PingData pingB = pingCache.get(playerB.getPlayerId());
+
+                if (pingA == null || pingB == null) return false;
+
+                int allowedDiff = Math.min(playerA.getMaxPingDifference(), playerB.getMaxPingDifference());
+                if (allowedDiff == 0) allowedDiff = 1000; // Infinite
+
+                if (Math.abs(pingA.ping - pingB.ping) > allowedDiff) {
+                    return false;
                 }
+            }
+        }
 
+        return true;
+    }
 
-            } else {
+    /**
+     * Optimized unranked queue processing
+     */
+    private void processUnrankedQueueOptimized(QueueKey key, PriorityBlockingQueue<QueueEntry> queue) {
+        int teamSize = getTeamSizeForMatchType(key.getMatchType());
+        if (queue.size() < teamSize * 2) return;
+
+        // Take advantage of the priority queue's natural ordering
+        List<QueueEntry> candidates = new ArrayList<>();
+        int needed = teamSize * 2;
+
+        // Extract candidates while preserving queue integrity
+        Iterator<QueueEntry> iterator = queue.iterator();
+        while (iterator.hasNext() && candidates.size() < needed * 2) { // Take extra for ping compatibility
+            candidates.add(iterator.next());
+        }
+
+        // Try to form teams with ping compatibility
+        for (int i = 0; i <= candidates.size() - (teamSize * 2); i += teamSize) {
+            List<QueueEntry> teamA = candidates.subList(i, i + teamSize);
+            List<QueueEntry> teamB = candidates.subList(i + teamSize, i + (teamSize * 2));
+
+            // Verify all players are still in queue
+            if (!queue.containsAll(teamA) || !queue.containsAll(teamB)) {
+                continue;
+            }
+
+            List<QueueEntry> allPlayers = new ArrayList<>(teamA);
+            allPlayers.addAll(teamB);
+
+            if (isPingCompatible(allPlayers)) {
+                createMatchFromEntries(key, allPlayers, queue);
                 break;
             }
+        }
+    }
+
+    /**
+     * Create match from entries with atomic operations
+     */
+    private void createMatchFromEntries(QueueKey key, List<QueueEntry> allPlayers,
+                                      PriorityBlockingQueue<QueueEntry> queue) {
+
+        // Atomic removal from queue and caches
+        List<UUID> playerIds = new ArrayList<>();
+        boolean allRemoved = true;
+
+        for (QueueEntry entry : allPlayers) {
+            if (queue.remove(entry)) {
+                UUID playerId = entry.getPlayerId();
+                playerIds.add(playerId);
+                playerQueue.remove(playerId);
+                playerEloRangeCache.remove(playerId);
+                playerJoinTimeCache.remove(playerId);
+                pingCache.remove(playerId);
+            } else {
+                allRemoved = false;
+                break;
+            }
+        }
+
+        if (allRemoved) {
+            int teamSize = getTeamSizeForMatchType(key.getMatchType());
+            List<UUID> teamA = playerIds.subList(0, teamSize);
+            List<UUID> teamB = playerIds.subList(teamSize, playerIds.size());
+
+            createMatch(key, teamA, teamB);
         }
     }
 
@@ -268,50 +616,93 @@ public class QueueManager {
      * Create a match between two teams
      */
     private void createMatch(QueueKey key, List<UUID> teamA, List<UUID> teamB) {
+        log.info("Creating match for teams: {} vs {} (Gamemode: {}, Type: {}, Ranked: {})",
+                teamA, teamB, key.getGamemodeId(), key.getMatchType(), key.isRanked());
+
         queueProcessorExecutor.submit(() -> {
-            MatchStartMessage message = new MatchStartMessage();
+            try {
+                MatchStartMessage message = new MatchStartMessage();
 
-            // Convert UUID to string
-            List<String> teamAStr = teamA.stream().map(UUID::toString).toList();
-            List<String> teamBStr = teamB.stream().map(UUID::toString).toList();
+                // Convert UUID to string
+                List<String> teamAStr = teamA.stream().map(UUID::toString).toList();
+                List<String> teamBStr = teamB.stream().map(UUID::toString).toList();
 
-            message.setTeamA(teamAStr);
-            message.setTeamB(teamBStr);
-            message.setRanked(key.isRanked());
-            message.setMatchType(key.getMatchType().toString());
-            message.setMatchScheduledTime(System.currentTimeMillis());
+                message.setTeamA(teamAStr);
+                message.setTeamB(teamBStr);
+                message.setRanked(key.isRanked());
+                message.setMatchType(key.getMatchType().toString());
+                message.setMatchScheduledTime(System.currentTimeMillis());
 
-            ServerConfig config = Services.loadIfPresent(ServerConfig.class);
-            message.setServerName(config.getServerName());
+                message.setServerName(serverConfig.getServerName());
+                log.debug("Set server name to: {}", serverConfig.getServerName());
 
-            // Add gamemode settings
-            Gamemode gamemode = gamemodeManager.getGamemode(key.getGamemodeId());
-
-            List<String> allPlayers = new ArrayList<>();
-            allPlayers.addAll(teamAStr);
-            allPlayers.addAll(teamBStr);
-
-            Map<String, Map<Integer, String>> loadouts = new HashMap<>();
-
-            allPlayers.forEach(playerId -> {
-                Map<Integer, String> playerLoadout = playerRepository.find(playerId).getLoadoutRaw(gamemode.getId());
-                if(playerLoadout != null) {
-                    loadouts.put(playerId, playerLoadout);
-                } else {
-                    loadouts.put(playerId, gamemode.getLoadoutData());
+                // Add gamemode settings
+                Gamemode gamemode = gamemodeManager.getGamemode(key.getGamemodeId());
+                if (gamemode == null) {
+                    log.error("Failed to find gamemode {} when creating match", key.getGamemodeId());
+                    return;
                 }
-            });
-            message.setLoadouts(loadouts);
+                log.debug("Found gamemode: {} ({})", gamemode.getName(), gamemode.getId());
 
-            message.setArenaName(getRandomString(gamemode.getArenas()));
-            message.setGamemodeId(gamemode.getId());
+                List<String> allPlayers = new ArrayList<>();
+                allPlayers.addAll(teamAStr);
+                allPlayers.addAll(teamBStr);
 
-            //space for extra settings
+                Map<String, Map<Integer, String>> loadouts = new HashMap<>();
 
-            // Publish match start message
-            redisPublisher.sendMatchStart(message);
-            log.info("Created match between teams: {} vs {} (Gamemode: {})",
-                    teamAStr, teamBStr, gamemode.getName());
+                // Process player loadouts with error handling
+                for (String playerId : allPlayers) {
+                    try {
+                        PlayerData playerData = playerRepository.find(playerId);
+                        if (playerData == null) {
+                            log.warn("Player data not found for player {} when creating match", playerId);
+                            loadouts.put(playerId, gamemode.getLoadoutData());
+                            continue;
+                        }
+
+                        Map<Integer, String> playerLoadout = playerData.getLoadoutRaw(gamemode.getId());
+                        if (playerLoadout != null) {
+                            loadouts.put(playerId, playerLoadout);
+                            log.debug("Added custom loadout for player {}", playerId);
+                        } else {
+                            loadouts.put(playerId, gamemode.getLoadoutData());
+                            log.debug("Added default loadout for player {}", playerId);
+                        }
+                    } catch (Exception e) {
+                        log.error("Error processing loadout for player {}: {}", playerId, e.getMessage());
+                        loadouts.put(playerId, gamemode.getLoadoutData());
+                    }
+                }
+                message.setLoadouts(loadouts);
+
+                // Select arena with error handling
+                try {
+                    List<String> arenas = gamemode.getArenas();
+                    if (arenas == null || arenas.isEmpty()) {
+                        log.error("No arenas available for gamemode {}", gamemode.getName());
+                        return;
+                    }
+                    String arenaName = getRandomString(arenas);
+                    message.setArenaName(arenaName);
+                    log.debug("Selected arena: {}", arenaName);
+                } catch (Exception e) {
+                    log.error("Failed to select arena: {}", e.getMessage());
+                    return;
+                }
+
+                message.setGamemodeId(gamemode.getId());
+
+                // Publish match start message
+                try {
+                    redisPublisher.sendMatchStart(message);
+                    log.info("Successfully published match start message for teams: {} vs {} (Gamemode: {})",
+                            teamAStr, teamBStr, gamemode.getName());
+                } catch (Exception e) {
+                    log.error("Failed to publish match start message: {}", e.getMessage(), e);
+                }
+            } catch (Exception e) {
+                log.error("Unexpected error creating match: {}", e.getMessage(), e);
+            }
         });
     }
 
@@ -376,94 +767,112 @@ public class QueueManager {
     }
 
     /**
-     * Get a player's ELO rating
+     * Get a player's ELO rating with optimized caching
      */
     public int getPlayerElo(UUID playerId) {
-        // Check cache first
-        if (playerEloCache.containsKey(playerId)) {
-            return playerEloCache.get(playerId);
-        }
-
-        // Fetch from repository
-        PlayerData data = playerRepository.find(playerId.toString());
-        if(data == null) {
-            data = new PlayerData(playerId);
-
-        }
-        int elo = data.getElo();
-        data.setOnArena(false);
-
-        // Cache the value
-        playerRepository.save(playerId.toString(), data);
-        playerEloCache.put(playerId, elo);
-        return elo;
-    }
-
-    /**
-     * Gets the join time for a player in queue
-     * @return join time in milliseconds, or null if player is not in queue
-     */
-    public Long getPlayerJoinTime(UUID playerId) {
-        QueueKey key = playerQueue.get(playerId);
-        if (key == null) return null;
-
-        Queue<QueueEntry> queue = queues.get(key);
-        if (queue == null) return null;
-
-        for (QueueEntry entry : queue) {
-            if (entry.getPlayerId().equals(playerId)) {
-                return entry.getJoinTime();
+        return playerEloCache.computeIfAbsent(playerId, id -> {
+            PlayerData data = playerRepository.find(id.toString());
+            if (data == null) {
+                data = new PlayerData(id);
+                playerRepository.save(id.toString(), data);
             }
-        }
 
-        return null;
+            // Ensure player name is set correctly
+            if(data.getPlayerName() == null  || !data.getPlayerName().equals(Bukkit.getOfflinePlayer(id).getName())) {
+                data.setPlayerName(Bukkit.getOfflinePlayer(id).getName());
+                playerRepository.save(id.toString(), data);
+            }
+
+            return data.getElo();
+        });
     }
 
     /**
-     * Get a player's current ELO matching range
+     * Get current ELO range with optimized calculation
      */
     public int getCurrentEloRange(UUID playerId) {
-        if (!playerEloRangeCache.containsKey(playerId)) {
-            return initialEloRange;
-        }
-
-        int currentRange = playerEloRangeCache.get(playerId);
-        QueueKey key = playerQueue.get(playerId);
-
-        if (key == null) {
-            return currentRange;
-        }
-
-        // Calculate time in queue
-        Queue<QueueEntry> queue = queues.get(key);
-        if (queue == null) return currentRange;
-
-        for (QueueEntry entry : queue) {
-            if (entry.getPlayerId().equals(playerId)) {
-                long timeInQueue = System.currentTimeMillis() - entry.getJoinTime();
-
-                // Increase range based on time in queue
-                int steps = (int) (timeInQueue / eloRangeIncrementMs);
-                int newRange = Math.min(initialEloRange + (steps * eloRangeStep), maxEloRange);
-
-                if (newRange != currentRange) {
-                    playerEloRangeCache.put(playerId, newRange);
-                    return newRange;
-                }
-
-                return currentRange;
-            }
-        }
-
-        return currentRange;
+        return playerEloRangeCache.getOrDefault(playerId, INITIAL_ELO_RANGE);
     }
 
     /**
-     * Clear a player's cached ELO value
+     * Gets the join time for a player in queue from cache
      */
-    public void clearPlayerEloCache(UUID playerId) {
+    public Long getPlayerJoinTime(UUID playerId) {
+        return playerJoinTimeCache.get(playerId);
+    }
+
+    /**
+     * Clear caches for a player
+     */
+    public void clearPlayerCaches(UUID playerId) {
         playerEloCache.remove(playerId);
         playerEloRangeCache.remove(playerId);
+        playerJoinTimeCache.remove(playerId);
+        pingCache.remove(playerId);
+    }
+
+    /**
+     * Refresh rank priority cache
+     */
+    public void refreshRankPriorityCache() {
+        loadRankPriorityCache();
+    }
+
+    /**
+     * Shuts down the executor services
+     */
+    public void shutdown() {
+        isShuttingDown.set(true);
+
+        // Shutdown executors gracefully
+        List<ExecutorService> executors = Arrays.asList(
+            scheduledExecutor, queueProcessorExecutor, eloRangeUpdateExecutor);
+
+        executors.forEach(ExecutorService::shutdown);
+
+        for (ExecutorService executor : executors) {
+            try {
+                if (!executor.awaitTermination(10, TimeUnit.SECONDS)) {
+                    executor.shutdownNow();
+                    if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                        log.error("Executor did not terminate gracefully");
+                    }
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                executor.shutdownNow();
+            }
+        }
+
+        // Clear all caches
+        queueLock.writeLock().lock();
+        try {
+            queues.clear();
+            playerQueue.clear();
+            playerEloCache.clear();
+            playerEloRangeCache.clear();
+            playerJoinTimeCache.clear();
+            rankPriorityCache.clear();
+            pingCache.clear();
+        } finally {
+            queueLock.writeLock().unlock();
+        }
+
+        log.info("QueueManager shutdown completed");
+    }
+
+    /**
+     * Get the team size for a given match type
+     */
+    private int getTeamSizeForMatchType(MatchType matchType) {
+        return switch (matchType) {
+            case ONE_VS_ONE -> 1;
+            case TWO_VS_TWO -> 2;
+            case THREE_VS_THREE -> 3;
+            case FOUR_VS_FOUR -> 4;
+            case PARTY_VS_PARTY -> 0; // Handled separately
+            default -> 1;
+        };
     }
 
     /**
@@ -485,11 +894,16 @@ public class QueueManager {
      */
     public int getQueueSize(MatchType matchType, boolean ranked) {
         int count = 0;
-        for (Map.Entry<QueueKey, Queue<QueueEntry>> entry : queues.entrySet()) {
-            QueueKey key = entry.getKey();
-            if (key.getMatchType() == matchType && key.isRanked() == ranked) {
-                count += entry.getValue().size();
+        queueLock.readLock().lock();
+        try {
+            for (Map.Entry<QueueKey, PriorityBlockingQueue<QueueEntry>> entry : queues.entrySet()) {
+                QueueKey key = entry.getKey();
+                if (key.getMatchType() == matchType && key.isRanked() == ranked) {
+                    count += entry.getValue().size();
+                }
             }
+        } finally {
+            queueLock.readLock().unlock();
         }
         return count;
     }
@@ -499,29 +913,35 @@ public class QueueManager {
      */
     public int getQueueSize(MatchType matchType, boolean ranked, String gamemodeId) {
         QueueKey key = new QueueKey(matchType, ranked, gamemodeId);
-        Queue<QueueEntry> queue = queues.get(key);
+        PriorityBlockingQueue<QueueEntry> queue = queues.get(key);
         return queue != null ? queue.size() : 0;
     }
 
     /**
-     * Shuts down the executor services
+     * Get queue statistics for monitoring
      */
-    public void shutdown() {
-        scheduledExecutor.shutdown();
-        queueProcessorExecutor.shutdown();
-
+    public Map<String, Object> getQueueStatistics() {
+        Map<String, Object> stats = new HashMap<>();
+        queueLock.readLock().lock();
         try {
-            if (!scheduledExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
-                scheduledExecutor.shutdownNow();
-            }
-            if (!queueProcessorExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
-                queueProcessorExecutor.shutdownNow();
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            scheduledExecutor.shutdownNow();
-            queueProcessorExecutor.shutdownNow();
+            stats.put("totalQueues", queues.size());
+            stats.put("totalPlayersInQueue", playerQueue.size());
+            stats.put("avgPlayersPerQueue", queues.isEmpty() ? 0 : playerQueue.size() / queues.size());
+            stats.put("cachedEloEntries", playerEloCache.size());
+            stats.put("cachedPingEntries", pingCache.size());
+            stats.put("cachedRankPriorities", rankPriorityCache.size());
+
+            // Queue breakdown by type
+            Map<String, Integer> queueBreakdown = new HashMap<>();
+            queues.forEach((key, queue) -> {
+                String type = key.getMatchType() + "_" + (key.isRanked() ? "ranked" : "unranked");
+                queueBreakdown.put(type, queue.size());
+            });
+            stats.put("queueBreakdown", queueBreakdown);
+        } finally {
+            queueLock.readLock().unlock();
         }
+        return stats;
     }
 
     /**
@@ -557,5 +977,19 @@ public class QueueManager {
         private final UUID playerId;
         private final long joinTime;
         private final int maxPingDifference;
+        private double priority = 1.0; // Priority multiplier for this player based on rank
+    }
+
+    /**
+     * Ping data cache entry
+     */
+    private static class PingData {
+        final int ping;
+        final long timestamp;
+
+        PingData(int ping, long timestamp) {
+            this.ping = ping;
+            this.timestamp = timestamp;
+        }
     }
 }

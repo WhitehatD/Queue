@@ -37,7 +37,12 @@ public class RedisSubscriberManager {
         this.executorService = publisher.getExecutorService();
         this.pendingData = new ArrayList<>();
         this.config = config;
+
+        log.info(config.getServerName());
+
+        start();
     }
+
 
     public void subscribeToArenaReady(ServerConfig config) {
         String channel = "queue.arena.ready." + config.getServerName();
@@ -95,9 +100,9 @@ public class RedisSubscriberManager {
     }
 
     /**
-     * Starts both subscriptions in parallel using the shared executor.
+     * Starts subscriptions in parallel using the shared executor.
      */
-    public void start() {
+    private void start() {
         executorService.submit(() -> subscribeToArenaReady(config));
         executorService.submit(() -> subscribeToSpectateResponse(config));
         executorService.submit(() -> subscribeToRecreateParty(config));

@@ -4,6 +4,7 @@ import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.util.Services;
 import gg.supervisor.util.chat.Text;
 import lombok.Data;
+import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -16,6 +17,12 @@ public class PartyManager {
     private final Map<String, Party> parties = new HashMap<>();
     // Map of challenged party leader UUID to DuelInvite
     private final Map<String, DuelInvite> duelInvites = new HashMap<>();
+
+    private final PlayerRepository playerRepository;
+
+    public PartyManager(PlayerRepository playerRepository) {
+        this.playerRepository = playerRepository;
+    }
 
     /**
      * Returns the party a player is in (searching by membership).
@@ -71,7 +78,7 @@ public class PartyManager {
         party.getMembers().add(playerUUID);
 
         broadcast(party,
-                "&a" + Bukkit.getPlayer(UUID.fromString(playerUUID)).getName() + " has joined the party!",
+                "&a" + playerRepository.find(playerUUID).getPlayerName() + " has joined the party!",
                 true);
 
         return true;
@@ -93,7 +100,7 @@ public class PartyManager {
             parties.put(party.getLeader(), party);
 
             broadcast(party,
-                    "&c" + Bukkit.getOfflinePlayer(UUID.fromString(playerUUID)).getName() + " has left the party!",
+                    "&c" + playerRepository.find(playerUUID).getPlayerName() + " has left the party!",
                     true);
         }
 

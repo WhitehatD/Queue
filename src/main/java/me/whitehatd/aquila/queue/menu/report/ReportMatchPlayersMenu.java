@@ -10,6 +10,7 @@ import gg.supervisor.menu.builder.ItemBuilder;
 import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.bridge.match.Match;
 import me.whitehatd.aquila.queue.bridge.match.PlayerMatchStats;
+import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import me.whitehatd.aquila.queue.menu.panel.stats.MatchHistoryMenu;
 import me.whitehatd.aquila.queue.menu.panel.stats.match.PlayerMatchStatsMenu;
 import org.bukkit.Bukkit;
@@ -48,8 +49,10 @@ public class ReportMatchPlayersMenu extends GlobalMenu {
 
         Pager pager = new Pager(this, 'R').endless(Pager.EndlessType.SIMPLE);
 
+        PlayerRepository playerRepository = Services.loadIfPresent(PlayerRepository.class);
+
         for (String uuid : allPlayers) {
-            OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(UUID.fromString(uuid));
+            String name = playerRepository.find(uuid).getPlayerName();
             PlayerMatchStats stats = match.getPlayerStats().get(uuid);
 
             if (stats == null) continue;
@@ -81,7 +84,7 @@ public class ReportMatchPlayersMenu extends GlobalMenu {
             lore.add("&eClick to view detailed stats");
 
             pager.add(ItemBuilder.from(icon)
-                    .name(teamColor + offlinePlayer.getName())
+                    .name(teamColor + name)
                     .lore(lore.stream().map(Text::translate).toList())
                     .menuItem(event ->
                             new ReportPlayerStatsMenu(match, UUID.fromString(uuid)).open(event.getWhoClicked())));

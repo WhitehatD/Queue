@@ -5,6 +5,7 @@ import gg.supervisor.core.loader.SupervisorLoader;
 import gg.supervisor.core.util.Services;
 import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.bridge.match.Match;
+import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import me.whitehatd.aquila.queue.menu.spectate.SpectateEntry;
 import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import me.whitehatd.aquila.queue.redis.SpectateDTO;
@@ -22,12 +23,18 @@ import java.util.UUID;
 public class SpectateUtil {
 
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("HH:mm:ss");
+    
+    private final PlayerRepository playerRepository;
+    
+    public SpectateUtil(PlayerRepository playerRepository) {
+        this.playerRepository = playerRepository;
+    }
 
 
 
     /**
      * Reads the Redis hashes "activeMatches" (matchId → serialized Match)
-     * and "playerMatchMap" (player UUID → matchId) (though here we only use activeMatches)
+     * and "playerMatchMap" (player UUID > matchId) (though here we only use activeMatches)
      * and builds a list of SpectateEntry objects for every active match.
      * For each match, all players (from both teams) are included in the entry.
      */
@@ -59,24 +66,24 @@ public class SpectateUtil {
                 if(isTeamA) {
                     lore.add("&aOwn Team:");
                     lore.addAll(match.getTeamA().stream().map(player -> "  &7- " +
-                            Bukkit.getOfflinePlayer(UUID.fromString(player)).getName()).toList());
+                            playerRepository.find(player).getPlayerName()).toList());
                     lore.add("");
                     lore.add("&cOpponents");
                     lore.addAll(match.getTeamB().stream().map(player -> "  &7- " +
-                            Bukkit.getOfflinePlayer(UUID.fromString(player)).getName()).toList());
+                            playerRepository.find(player).getPlayerName()).toList());
                 } else {
                     lore.add("&aOwn Team:");
                     lore.addAll(match.getTeamB().stream().map(player -> "  &7- " +
-                            Bukkit.getOfflinePlayer(UUID.fromString(player)).getName()).toList());
+                            playerRepository.find(player).getPlayerName()).toList());
                     lore.add("");
                     lore.add("&cOpponents");
                     lore.addAll(match.getTeamA().stream().map(player -> "  &7- " +
-                            Bukkit.getOfflinePlayer(UUID.fromString(player)).getName()).toList());
+                            playerRepository.find(player).getPlayerName()).toList());
                 }
                 entries.add(
                         new SpectateEntry(
                                 UUID.fromString(playerId),
-                                Bukkit.getOfflinePlayer(UUID.fromString(playerId)).getName(),
+                                playerRepository.find(playerId).getPlayerName(),
                                 playerMatchMap.get(playerId),
                                 lore));
             }

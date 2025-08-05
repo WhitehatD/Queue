@@ -17,6 +17,9 @@ public class PlayerData {
         this.uuid = uuid;
     }
 
+    //dynamic
+    private String playerName = "";
+
     // Current ELO rating (for ranked matches)
     private int elo = 1000;
 

@@ -25,7 +25,7 @@ public class RedisPublisher {
     public RedisPublisher(String host, int port, String password) {
         this.executorService = Executors.newCachedThreadPool();
         JedisPoolConfig poolConfig = new JedisPoolConfig();
-        poolConfig.setMaxTotal(25);
+        poolConfig.setMaxTotal(100);
         this.jedisPool = new JedisPool(poolConfig, host, port, 2000, password);
     }
 

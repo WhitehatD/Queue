@@ -1,5 +1,6 @@
 package me.whitehatd.aquila.queue.manager.tournament;
 
+import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.util.Services;
 import gg.supervisor.util.chat.Text;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +30,7 @@ import java.util.concurrent.CompletableFuture;
  */
 
 @Slf4j
+@Component
 public class TournamentService {
 
     private final CountdownService countdown;
@@ -36,17 +38,20 @@ public class TournamentService {
     private final BracketGenerator bracketGen;
     private final TournamentManager manager;
     private final RedisPublisher redis;
+    private final PlayerRepository playerRepo;
 
     public TournamentService(CountdownService countdown,
                              BracketGenerator bracketGen,
                              TitleUtils titles,
                              TournamentManager manager,
-                             RedisPublisher redis) {
+                             RedisPublisher redis,
+                             PlayerRepository playerRepo){
         this.countdown = countdown;
         this.bracketGen = bracketGen;
         this.titles = titles;
         this.manager = manager;
         this.redis = redis;
+        this.playerRepo = playerRepo;
     }
 
     public void joinTournament(Player leader, String tournamentId) {
@@ -85,7 +90,7 @@ public class TournamentService {
             // Check none are already in another tournament
             for (String memberUuid : party.getMembers()) {
                 if (manager.getPlayerToTournament().containsKey(memberUuid)) {
-                    String name = Bukkit.getOfflinePlayer(UUID.fromString(memberUuid)).getName();
+                    String name = playerRepo.find(memberUuid).getPlayerName();
                     leader.sendMessage(Text.translate(
                             "&cCannot add party: &e" + name + " &cis already in a tournament."
                     ));

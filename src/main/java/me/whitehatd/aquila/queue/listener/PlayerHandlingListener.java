@@ -54,7 +54,7 @@ public class PlayerHandlingListener implements Listener {
                 log.warn("Failed to remove {} from queue on disconnect", playerName);
             }
         }
-        queueManager.clearPlayerEloCache(playerId);
+        queueManager.clearPlayerCaches(playerId);
 
         PartyManager partyManager = Services.loadIfPresent(PartyManager.class);
         partyManager.leaveParty(playerId.toString());
@@ -70,4 +70,3 @@ public class PlayerHandlingListener implements Listener {
         repo.save(playerId.toString(), data);
     }
 }
-

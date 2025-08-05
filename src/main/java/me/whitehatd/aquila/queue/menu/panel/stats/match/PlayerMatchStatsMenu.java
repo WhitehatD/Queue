@@ -1,5 +1,6 @@
 package me.whitehatd.aquila.queue.menu.panel.stats.match;
 
+import gg.supervisor.core.util.Services;
 import gg.supervisor.menu.entities.InteractionModifier;
 import gg.supervisor.menu.guis.builder.SchemaBuilder;
 import gg.supervisor.menu.guis.impl.PersonalizedMenu;
@@ -8,6 +9,7 @@ import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.bridge.match.ArmorSlot;
 import me.whitehatd.aquila.queue.bridge.match.Match;
 import me.whitehatd.aquila.queue.bridge.match.PlayerMatchStats;
+import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
@@ -44,8 +46,8 @@ public class PlayerMatchStatsMenu extends PersonalizedMenu {
     }
 
     private void populateStats() {
-        OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(targetUuid);
-        String playerName = offlinePlayer.getName() != null ? offlinePlayer.getName() : "Unknown";
+        PlayerRepository playerRepository = Services.loadIfPresent(PlayerRepository.class);
+        String playerName = playerRepository.find(targetUuid.toString()).getPlayerName();
 
         if (stats == null) {
             // No stats available

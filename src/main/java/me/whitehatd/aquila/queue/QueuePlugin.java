@@ -6,27 +6,23 @@ import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.loader.SupervisorLoader;
 import gg.supervisor.core.repository.sql.DatabaseConfig;
 import gg.supervisor.core.util.Services;
-import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
-import me.whitehatd.aquila.queue.bridge.tournament.TournamentRepository;
-import me.whitehatd.aquila.queue.manager.tournament.BracketGenerator;
-import me.whitehatd.aquila.queue.manager.tournament.CountdownService;
+import lombok.extern.slf4j.Slf4j;
 import me.whitehatd.aquila.queue.manager.tournament.TournamentManager;
 import me.whitehatd.aquila.queue.manager.GamemodeManager;
 import me.whitehatd.aquila.queue.manager.QueueManager;
 import me.whitehatd.aquila.queue.manager.TrackingManager;
-import me.whitehatd.aquila.queue.manager.tournament.TournamentService;
 import me.whitehatd.aquila.queue.menu.report.ReportMenu;
 import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import me.whitehatd.aquila.queue.redis.RedisSubscriberManager;
-import me.whitehatd.aquila.queue.util.TitleUtils;
+import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
 
+@Slf4j
 @Component
 public class QueuePlugin extends JavaPlugin {
 
     private PaperCommandManager commandManager;
     private RedisPublisher redisPublisher;
-    private QueueManager queueManager;
 
     @Override
     public void onEnable() {
@@ -43,6 +39,18 @@ public class QueuePlugin extends JavaPlugin {
                     }
                     return builder.build();
                 });
+        commandManager.getCommandCompletions().registerCompletion("@luckperms-groups", c -> {
+            var registration = Bukkit.getServicesManager()
+                    .getRegistration(net.luckperms.api.LuckPerms.class);
+            if (registration == null) {
+                return ImmutableList.of();
+            }
+
+            return registration.getProvider().getGroupManager().getLoadedGroups().stream()
+                    .map(net.luckperms.api.model.group.Group::getName)
+                    .sorted()
+                    .collect(ImmutableList.toImmutableList());
+        });
 
         DatabaseConfig config = new DatabaseConfig();
         config.setHost("172.18.0.1");
@@ -60,44 +68,17 @@ public class QueuePlugin extends JavaPlugin {
         redisPublisher = new RedisPublisher("172.18.0.1", 6379, "AquilaRedisSomething1337%!)");
         getServer().getMessenger().registerOutgoingPluginChannel(this, "BungeeCord");
 
-
         SupervisorLoader.register(this, commandManager, redisPublisher);
 
-        Services.loadIfPresent(RedisSubscriberManager.class).start();
-
-        queueManager = new QueueManager(
-                Services.loadIfPresent(PlayerRepository.class), redisPublisher);
-        Services.register(QueueManager.class, queueManager);
-
-        Services.loadIfPresent(GamemodeManager.class).loadGamemodes(queueManager);
+        Services.loadIfPresent(GamemodeManager.class).loadGamemodes(Services.loadIfPresent(QueueManager.class));
         Services.loadIfPresent(QueueManager.class).initialize(Services.loadIfPresent(GamemodeManager.class));
-
-        TrackingManager trackingManager = new TrackingManager(redisPublisher);
-        Services.register(TrackingManager.class, trackingManager);
-
-        TournamentManager tournamentManager = new TournamentManager(redisPublisher,
-                Services.loadIfPresent(TournamentRepository.class));
-
-        Services.register(TournamentManager.class, tournamentManager);
-
-        TournamentService service = new TournamentService(
-                Services.loadIfPresent(CountdownService.class),
-                Services.loadIfPresent(BracketGenerator.class),
-                Services.loadIfPresent(TitleUtils.class),
-                tournamentManager, redisPublisher);
-
-        Services.register(TournamentService.class, service);
-
 
         getLogger().info("Queue Plugin enabled.");
     }
 
     @Override
     public void onDisable() {
-
-        if (queueManager != null) {
-            queueManager.shutdown();
-        }
+        Services.loadIfPresent(QueueManager.class).shutdown();
 
         Services.loadIfPresent(GamemodeManager.class).shutdown();
         Services.loadIfPresent(RedisSubscriberManager.class).shutdown();
