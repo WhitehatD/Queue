@@ -86,6 +86,13 @@ public class TournamentListMenu extends PersonalizedMenu {
                 lore.add("&7Players: &e" + joined + "/" + needed);
                 lore.add("&7Game mode: &e" + gamemodeRepository.find(t.getGamemodeId()).getName());
 
+                // Add guild tournament indicator if applicable
+                if (t.isGuildTournament()) {
+                    lore.add("&7Guild Tournament: &aYes");
+                    lore.add("&7Players Per Guild: &e" + t.getTeamSize());
+                } else
+                    lore.add("&7Team Size: &e" + t.getTeamSize());
+
                 lore.add("");
 
                 switch (t.getState()) {

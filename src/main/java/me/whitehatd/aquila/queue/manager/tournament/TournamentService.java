@@ -5,6 +5,8 @@ import gg.supervisor.core.util.Services;
 import gg.supervisor.util.chat.Text;
 import lombok.extern.slf4j.Slf4j;
 import me.whitehatd.aquila.queue.bridge.gamemode.GamemodeRepository;
+import me.whitehatd.aquila.queue.bridge.guild.Guild;
+import me.whitehatd.aquila.queue.bridge.guild.GuildRepository;
 import me.whitehatd.aquila.queue.bridge.match.MatchType;
 import me.whitehatd.aquila.queue.bridge.party.Party;
 import me.whitehatd.aquila.queue.bridge.party.PartyManager;
@@ -17,6 +19,7 @@ import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import me.whitehatd.aquila.queue.redis.dto.MatchStartMessage;
 import me.whitehatd.aquila.queue.redis.dto.tournament.TournamentMatchCompleteMessage;
 import me.whitehatd.aquila.queue.redis.dto.tournament.TournamentWaitMessage;
+import me.whitehatd.aquila.queue.util.ServerConfig;
 import me.whitehatd.aquila.queue.util.TitleUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -39,19 +42,26 @@ public class TournamentService {
     private final TournamentManager manager;
     private final RedisPublisher redis;
     private final PlayerRepository playerRepo;
+    private final ServerConfig config;
+    private final GuildRepository guildRepo;
 
     public TournamentService(CountdownService countdown,
                              BracketGenerator bracketGen,
                              TitleUtils titles,
                              TournamentManager manager,
                              RedisPublisher redis,
-                             PlayerRepository playerRepo){
+                             PlayerRepository playerRepo,
+                             ServerConfig config,
+                             GuildRepository guildRepo) {
+        this.config = config;
         this.countdown = countdown;
         this.bracketGen = bracketGen;
         this.titles = titles;
         this.manager = manager;
         this.redis = redis;
         this.playerRepo = playerRepo;
+        this.guildRepo = guildRepo;
+
     }
 
     public void joinTournament(Player leader, String tournamentId) {
@@ -59,18 +69,58 @@ public class TournamentService {
         Tournament t = manager.getTournament(tournamentId);
         PartyManager partyMgr = Services.loadIfPresent(PartyManager.class);
 
+        // Check if tournament exists and is in WAITING state
+        if (t == null || t.getState() != TournamentState.WAITING) {
+            leader.sendMessage(Text.translate("&cThat tournament is not open for joining."));
+            return;
+        }
+
+        // Special handling for guild tournaments
+        if (t.isGuildTournament()) {
+            // Get guild service to check player's guild
+            String guildName = getPlayerGuild(leader);
+
+            if (guildName == null) {
+                leader.sendMessage(Text.translate("&cYou need to be in a guild to join this tournament."));
+                return;
+            }
+
+            // Check if adding player would exceed guild's limit for this tournament
+            if (t.getGuildPlayerCount(guildName) >= t.getTeamSize()) {
+                leader.sendMessage(Text.translate("&cYour guild already has the maximum number of players (" +
+                                                 t.getTeamSize() + ") in this tournament."));
+                return;
+            }
+
+            // 1) Party logic for guild tournaments
+            Party party = partyMgr.getParty(leaderUuid);
+            if (party != null) {
+                leader.sendMessage(Text.translate("&eJoining as a party for guild tournaments is not supported. Please join individually."));
+                return;
+            }
+
+
+            // 2) Solo join for guild tournament
+            boolean success = manager.addGuildPlayer(tournamentId, leaderUuid, guildName);
+            if (!success) {
+                leader.sendMessage(Text.translate(
+                        "&cUnable to join: you might already be in a tournament, it's full, or your guild has reached its player limit."
+                ));
+                return;
+            }
+
+            leader.sendMessage(Text.translate("&aJoined guild tournament &e" + tournamentId));
+            onTournamentUpdated(t);
+            return;
+        }
+
+        // Standard tournament joining logic (non-guild)
         // 1) Party logic
         Party party = partyMgr.getParty(leaderUuid);
         if (party != null) {
             // Only the leader can join-for-all
             if (!party.getLeader().equals(leaderUuid)) {
                 leader.sendMessage(Text.translate("&cOnly the party leader can join the tournament for the whole party."));
-                return;
-            }
-
-            // Must be open
-            if (t == null || t.getState() != TournamentState.WAITING) {
-                leader.sendMessage(Text.translate("&cThat tournament is not open for joining."));
                 return;
             }
 
@@ -82,7 +132,7 @@ public class TournamentService {
             if (partySize > freeSlots) {
                 leader.sendMessage(Text.translate(
                         "&cNot enough space: your party of &e" + partySize +
-                                " &cwon’t fit (&e" + freeSlots + " &cslots left)."
+                                " &cwon't fit (&e" + freeSlots + " &cslots left)."
                 ));
                 return;
             }
@@ -98,7 +148,7 @@ public class TournamentService {
                 }
             }
 
-            // All clear → add each member
+            // All clear - add each member
             for (String memberUuid : party.getMembers()) {
                 // This will update cache, playerToTournament, and persist
                 manager.addPlayer(tournamentId, memberUuid);
@@ -106,7 +156,7 @@ public class TournamentService {
                 Player member = Bukkit.getPlayer(UUID.fromString(memberUuid));
                 if (member != null && member.isOnline()) {
                     member.sendMessage(Text.translate(
-                            "&aYou’ve been added to a tournament by your party leader."
+                            "&aYou've been added to a tournament by your party leader."
                     ));
                 }
             }
@@ -128,6 +178,19 @@ public class TournamentService {
 
         leader.sendMessage(Text.translate("&aJoined tournament &e" + tournamentId));
         onTournamentUpdated(t);
+    }
+
+    /**
+     * Helper method to get a player's guild name.
+     * Returns null if the player is not in a guild.
+     */
+    private String getPlayerGuild(Player player) {
+        Optional<Guild> opt = guildRepo.values().stream()
+                .filter(g -> g.getMembers().contains(player.getUniqueId()))
+                .findFirst();
+
+        // Not in a guild
+        return opt.map(Guild::getName).orElse(null);
     }
 
     public void leaveTournament(Player player) {
@@ -188,14 +251,21 @@ public class TournamentService {
         t.setState(TournamentState.IN_PROGRESS);
         t.setStartTime(System.currentTimeMillis());
 
-        CompletableFuture.supplyAsync(() ->
-                        bracketGen.generateFullBracket(new ArrayList<>(t.getPlayerIds()), t.getTeamSize()),
+        CompletableFuture.supplyAsync(() -> {
+                    if (t.isGuildTournament()) {
+                        // For guild tournaments, use guild-specific bracket generation
+                        return bracketGen.generateGuildBracket(t);
+                    } else {
+                        // For standard tournaments, use regular bracket generation
+                        return bracketGen.generateFullBracket(new ArrayList<>(t.getPlayerIds()), t.getTeamSize());
+                    }
+                },
                 redis.getExecutorService()
         ).thenAccept(rounds -> {
             t.setRounds(rounds);
             manager.saveTournament(t);
             spawnMatches(t, true, 0);
-            broadcastTitle(t, "&aTournament started!", "&eGood luck");
+            broadcastTitle(t, "&aTournament starting shortly!", "&eGood luck");
         });
     }
 
@@ -243,6 +313,7 @@ public class TournamentService {
             }
 
             MatchStartMessage msg = new MatchStartMessage();
+            msg.setServerName(config.getServerName());
             msg.setTeamA(a);
             msg.setTeamB(b);
             msg.setTeleportPlayers(firstRound);

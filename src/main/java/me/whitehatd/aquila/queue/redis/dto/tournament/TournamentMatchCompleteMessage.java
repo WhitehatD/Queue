@@ -9,4 +9,5 @@ public class TournamentMatchCompleteMessage {
     private int matchIndex;
     private int winnerTeamIndex;
     private String previousArenaReference;
+    private String winningGuildName; // Added for guild tournaments
 }

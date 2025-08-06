@@ -4,13 +4,13 @@ import com.google.common.collect.ImmutableMap;
 import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.loader.SupervisorLoader;
 import gg.supervisor.core.util.Services;
-import me.whitehatd.aquila.queue.bridge.tournament.Tournament;
-import me.whitehatd.aquila.queue.bridge.tournament.TournamentRepository;
-import me.whitehatd.aquila.queue.bridge.tournament.TournamentState;
+import me.whitehatd.aquila.queue.bridge.tournament.*;
 import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import redis.clients.jedis.Jedis;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -71,6 +71,52 @@ public class TournamentManager {
     }
 
     /**
+     * Add a player to a guild tournament with guild player limit restrictions.
+     * Returns true if join succeeded; false if already in another tournament,
+     * full, not in WAITING state, or exceeds guild player limit.
+     */
+    public synchronized boolean addGuildPlayer(String tournamentId, String playerUuid, String guildName) {
+        if (playerToTournament.containsKey(playerUuid)) return false;
+
+        Tournament t = cache.get(tournamentId);
+        if (t == null || t.getState() != TournamentState.WAITING) return false;
+        if (!t.isGuildTournament()) return false;
+
+        int needed = t.getNumberOfTeams() * t.getTeamSize();
+        if (t.getPlayerIds().size() >= needed) return false;
+
+        // Check if adding this player would exceed the guild's player limit
+        if (!t.addGuildPlayer(guildName, playerUuid)) return false;
+
+        t.getPlayerIds().add(playerUuid);
+        playerToTournament.put(playerUuid, tournamentId);
+        saveTournament(t);
+        return true;
+    }
+
+    /**
+     * Creates a new guild tournament.
+     * The maximum players per guild is automatically determined by the teamSize.
+     */
+    public Tournament createGuildTournament(String id, String gamemodeId, String creatorUuid,
+                                      int numberOfTeams, int teamSize) {
+        Tournament t = new Tournament();
+        t.setId(id);
+        t.setGamemodeId(gamemodeId);
+        t.setCreatorUuid(creatorUuid);
+        t.setNumberOfTeams(numberOfTeams);
+        t.setTeamSize(teamSize);
+        t.setCreatedAt(System.currentTimeMillis());
+        t.setState(TournamentState.WAITING);
+
+        // Guild tournament specific setup
+        t.setGuildTournament(true);
+
+        saveTournament(t);
+        return t;
+    }
+
+    /**
      * Removes a disconnected player from any WAITING or COUNTDOWN tournament,
      * aborting countdown if necessary.
      */
@@ -87,17 +133,70 @@ public class TournamentManager {
         }
         if (t.getState() == TournamentState.WAITING) {
             t.getPlayerIds().remove(playerUuid);
+
+            // If this is a guild tournament, remove player from guild mapping
+            if (t.isGuildTournament()) {
+                // Find which guild this player belongs to
+                for (Map.Entry<String, List<String>> entry : t.getGuildToPlayerIds().entrySet()) {
+                    if (entry.getValue().contains(playerUuid)) {
+                        t.removeGuildPlayer(entry.getKey(), playerUuid);
+                        break;
+                    }
+                }
+            }
+
             saveTournament(t);
         }
     }
 
     /**
      * Mark tournament completed and clean up cache & Redis.
+     * Now also records the tournament winners properly.
      */
     public void completeTournament(Tournament t) {
+        // Set tournament state and end time
         t.setState(TournamentState.COMPLETED);
         t.setEndTime(System.currentTimeMillis());
+
+        // Get the final match to determine winners
+        if (t.getRounds() != null && !t.getRounds().isEmpty()) {
+            TournamentRound finalRound = t.getRounds().getLast();
+            if (finalRound.getMatches() != null && !finalRound.getMatches().isEmpty()) {
+                TournamentMatch finalMatch = finalRound.getMatches().getFirst();
+
+                // Get the winning team from the final match
+                List<String> winningTeam = null;
+                if (finalMatch.getWinnerTeamIndex() == 0) {
+                    winningTeam = finalMatch.getTeamA();
+                } else if (finalMatch.getWinnerTeamIndex() == 1) {
+                    winningTeam = finalMatch.getTeamB();
+                }
+
+                // Set the winners based on tournament type
+                if (t.isGuildTournament()) {
+                    // For guild tournaments, set the winning guild name
+                    if (winningTeam != null && !winningTeam.isEmpty()) {
+                        // Find which guild these players belong to
+                        for (Map.Entry<String, List<String>> entry : t.getGuildToPlayerIds().entrySet()) {
+                            if (entry.getValue().contains(winningTeam.getFirst())) {
+                                t.setWinningGuildName(entry.getKey());
+                                break;
+                            }
+                        }
+                    }
+                } else {
+                    // For regular tournaments, set the winning player IDs
+                    if (winningTeam != null) {
+                        t.setWinningPlayerIds(new ArrayList<>(winningTeam));
+                    }
+                }
+            }
+        }
+
+        // Save the tournament with winner information
         repo.save(t.getId(), t);
+
+        // Clean up
         removeTournament(t.getId());
         t.getPlayerIds().forEach(playerToTournament::remove);
     }

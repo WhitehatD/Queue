@@ -7,9 +7,6 @@ import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.util.Services;
 import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.bridge.match.MatchType;
-import me.whitehatd.aquila.queue.bridge.tournament.Tournament;
-import me.whitehatd.aquila.queue.manager.tournament.TournamentManager;
-import me.whitehatd.aquila.queue.bridge.tournament.TournamentState;
 import me.whitehatd.aquila.queue.manager.tournament.TournamentService;
 import me.whitehatd.aquila.queue.menu.tournament.TournamentListMenu;
 import me.whitehatd.aquila.queue.menu.tournament.admin.TournamentGamemodeMenu;
@@ -30,6 +27,7 @@ public class TournamentCommand extends BaseCommand {
     public void onHelp(CommandSender sender) {
         sender.sendMessage(Text.translate("&6Tournament Commands:"));
         sender.sendMessage(Text.translate("&e/tournament create <teams> <matchType>"));
+        sender.sendMessage(Text.translate("&e/tournament createGuild <teams> <matchType>"));
         sender.sendMessage(Text.translate("&e/tournament list"));
         sender.sendMessage(Text.translate("&e/tournament join <id>"));
         sender.sendMessage(Text.translate("&e/tournament cancel <id>"));
@@ -59,6 +57,28 @@ public class TournamentCommand extends BaseCommand {
         }
 
         new TournamentGamemodeMenu(player, numberOfTeams, matchType).open();
+    }
+
+    @Subcommand("createGuild")
+    @CommandPermission("aquila.tournament.create")
+    @CommandCompletion("@numbers @modes")
+    @Description("Create a new guild tournament.")
+    public void onCreateGuild(Player player, int numberOfTeams, String matchTypeStr) {
+        MatchType matchType;
+        try {
+            matchType = MatchType.valueOf(matchTypeStr);
+        } catch (Exception e) {
+            player.sendMessage(Text.translate("&cUnknown match type: " + matchTypeStr));
+            return;
+        }
+
+        if (numberOfTeams <= 0 || numberOfTeams % 2 != 0) {
+            player.sendMessage(Text.translate("&cNumber of teams must be a positive even number."));
+            return;
+        }
+
+        // Use existing TournamentGamemodeMenu but pass an additional parameter to indicate it's a guild tournament
+        new TournamentGamemodeMenu(player, numberOfTeams, matchType, true).open();
     }
 
     @Subcommand("leave")

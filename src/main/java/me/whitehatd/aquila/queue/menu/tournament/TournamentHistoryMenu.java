@@ -9,6 +9,7 @@ import gg.supervisor.menu.guis.impl.PersonalizedMenu;
 import gg.supervisor.menu.builder.ItemBuilder;
 import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.bridge.gamemode.GamemodeRepository;
+import me.whitehatd.aquila.queue.bridge.guild.GuildRepository;
 import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import me.whitehatd.aquila.queue.bridge.tournament.Tournament;
 import me.whitehatd.aquila.queue.bridge.tournament.TournamentRepository;
@@ -32,6 +33,7 @@ public class TournamentHistoryMenu extends PersonalizedMenu {
     private final Player player;
     private final TournamentRepository tournamentRepository;
     private final PlayerRepository playerRepository;
+    private final GuildRepository guildRepository;
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("MM/dd/yyyy HH:mm");
 
     public TournamentHistoryMenu(Player player) {
@@ -40,6 +42,7 @@ public class TournamentHistoryMenu extends PersonalizedMenu {
         this.player = player;
         this.tournamentRepository = Services.loadIfPresent(TournamentRepository.class);
         this.playerRepository = Services.loadIfPresent(PlayerRepository.class);
+        this.guildRepository = Services.loadIfPresent(GuildRepository.class);
 
         getDecorator().decorate(new SchemaBuilder()
                 .add("x        ")
@@ -83,8 +86,6 @@ public class TournamentHistoryMenu extends PersonalizedMenu {
                         .name(Text.translate("&6Tournament: " + t.getId()))
                         .lore(lore.stream().map(Text::translate).collect(Collectors.toList()))
                         .menuItem(e -> {
-                            player.sendMessage(Text.translate("&aTournament " + t.getId() + " details:"));
-                            // Optionally open a detailed view menu here.
                         }));
             }
         }
@@ -111,27 +112,15 @@ public class TournamentHistoryMenu extends PersonalizedMenu {
      * Helper method to determine the winning team from the tournament's final round.
      */
     private String getWinnerString(Tournament t) {
-        if (t.getRounds() == null || t.getRounds().isEmpty()) {
-            return "N/A";
-        }
-        TournamentRound lastRound = t.getRounds().getLast();
-        if (lastRound.getMatches() == null || lastRound.getMatches().isEmpty()) {
-            return "N/A";
-        }
-        // single match (the final)
-        var finalMatch = lastRound.getMatches().getFirst();
-        int winner = finalMatch.getWinnerTeamIndex();
-        List<String> winnerTeam;
-        if (winner == 0) {
-            winnerTeam = finalMatch.getTeamA();
-        } else if (winner == 1) {
-            winnerTeam = finalMatch.getTeamB();
+        if (t.isGuildTournament() && t.getWinningGuildName() != null) {
+            return t.getWinningGuildName();
+        } else if (!t.getWinningPlayerIds().isEmpty()) {
+            // Convert player UUID strings to names
+            return t.getWinningPlayerIds().stream()
+                    .map(uuid -> playerRepository.find(uuid).getPlayerName())
+                    .collect(Collectors.joining(", "));
         } else {
             return "Undecided";
         }
-        // Convert player UUID strings to names
-        return winnerTeam.stream()
-                .map(uuid -> playerRepository.find(uuid).getPlayerName())
-                .collect(Collectors.joining(", "));
     }
 }

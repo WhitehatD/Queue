@@ -25,12 +25,18 @@ public class TournamentGamemodeMenu extends PersonalizedMenu {
     private final int numberOfTeams;
     private final MatchType matchType;
     private final GamemodeManager gamemodeManager;
+    private final boolean isGuildTournament;
 
     public TournamentGamemodeMenu(Player player, int numberOfTeams, MatchType matchType) {
-        super(player, 6, Text.translate("&5Select Gamemode for Tournament"), InteractionModifier.VALUES);
+        this(player, numberOfTeams, matchType, false);
+    }
+
+    public TournamentGamemodeMenu(Player player, int numberOfTeams, MatchType matchType, boolean isGuildTournament) {
+        super(player, 6, Text.translate(isGuildTournament ? "&5Select Gamemode for Guild Tournament" : "&5Select Gamemode for Tournament"), InteractionModifier.VALUES);
         this.player = player;
         this.numberOfTeams = numberOfTeams;
         this.matchType = matchType;
+        this.isGuildTournament = isGuildTournament;
         this.gamemodeManager = Services.loadIfPresent(GamemodeManager.class);
 
         getDecorator().decorate(new SchemaBuilder()
@@ -79,16 +85,24 @@ public class TournamentGamemodeMenu extends PersonalizedMenu {
             lore.add("");
             lore.add("&7Teams: &e" + numberOfTeams);
             lore.add("&7Match Type: &e" + matchType);
-            lore.add("&7Team Size: &e" + matchType.getSize());
+
+            if(!isGuildTournament)
+                lore.add("&7Team Size: &e" + matchType.getSize());
+
+            if (isGuildTournament) {
+                lore.add("&7Guild Tournament: &aYes");
+                lore.add("&7Players Per Guild: &e" + matchType.getSize());
+            }
+
             lore.add("&eClick to select!");
 
             item.name(Text.translate("&a" + gamemode.getName()))
                 .lore(lore.stream().map(Text::translate).toList());
 
             pager.add(item.menuItem(event -> {
-                // Once they click this gamemode, open a confirmation menu:
+                // Once they click this gamemode, open a confirmation menu with guild tournament flag
                 new TournamentConfirmationMenu(
-                        player, gamemode, matchType, numberOfTeams
+                        player, gamemode, matchType, numberOfTeams, isGuildTournament
                 ).open();
             }));
         }
@@ -101,29 +115,35 @@ public class TournamentGamemodeMenu extends PersonalizedMenu {
                 .name(Text.translate("&aNext Page"))
                 .menuItem(e -> pager.next()));
         getDecorator().add('c', ItemBuilder.from(Material.BARRIER)
-                .name(Text.translate("&cClose"))
-                .menuItem(e -> close(player)));
+                .name(Text.translate("&cCancel"))
+                .menuItem(e -> {
+                    close(player);
+                    player.sendMessage(Text.translate("&cTournament creation cancelled."));
+                }));
 
         getDecorator().set(' ', ItemBuilder.from(Material.GRAY_STAINED_GLASS_PANE).menuItem());
     }
 
-    private List<String> splitDescription(String text, int maxChars) {
-        List<String> lines = new ArrayList<>();
-        String[] words = text.split(" ");
-        StringBuilder sb = new StringBuilder();
+    private List<String> splitDescription(String text, int lineLength) {
+        List<String> result = new ArrayList<>();
+        String[] words = text.split("\\s+");
+        StringBuilder currentLine = new StringBuilder("&7");
 
         for (String word : words) {
-            if (sb.length() + word.length() + 1 > maxChars) {
-                lines.add("&f" + sb.toString());
-                sb = new StringBuilder(word);
-            } else {
-                if (sb.length() > 0) sb.append(" ");
-                sb.append(word);
+            if (currentLine.length() + word.length() > lineLength) {
+                result.add(currentLine.toString());
+                currentLine = new StringBuilder("&7");
             }
+            if (currentLine.length() > 2) { // 2 is the length of "&7"
+                currentLine.append(" ");
+            }
+            currentLine.append(word);
         }
-        if (sb.length() > 0) {
-            lines.add("&f" + sb.toString());
+
+        if (currentLine.length() > 2) {
+            result.add(currentLine.toString());
         }
-        return lines;
+
+        return result;
     }
 }

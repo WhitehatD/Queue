@@ -14,6 +14,7 @@ import me.whitehatd.aquila.queue.bridge.tournament.TournamentState;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -23,34 +24,51 @@ public class TournamentConfirmationMenu extends PersonalizedMenu {
     private final Gamemode gamemode;
     private final MatchType matchType;
     private final int numberOfTeams;
+    private final boolean isGuildTournament;
 
     public TournamentConfirmationMenu(Player player, Gamemode gamemode, MatchType matchType, int numberOfTeams) {
-        super(player, 3, Text.translate("&6Confirm Tournament"), InteractionModifier.VALUES);
+        this(player, gamemode, matchType, numberOfTeams, false);
+    }
+
+    public TournamentConfirmationMenu(Player player, Gamemode gamemode, MatchType matchType, int numberOfTeams, boolean isGuildTournament) {
+        super(player, 4, Text.translate(isGuildTournament ? "&6Confirm Guild Tournament" : "&6Confirm Tournament"), InteractionModifier.VALUES);
         this.player = player;
         this.gamemode = gamemode;
         this.matchType = matchType;
         this.numberOfTeams = numberOfTeams;
+        this.isGuildTournament = isGuildTournament;
 
         setupMenu();
     }
 
     private void setupMenu() {
         getDecorator().decorate(new SchemaBuilder()
-                .add("   I   ")
-                .add("  <C>  ")
-                .add("       ")
+                .add("    I    ")
+                .add("         ")
+                .add("  C   <  ")
+                .add("         ")
                 .build());
+
+        // Build lore with tournament info
+        List<String> lore = new ArrayList<>();
+        lore.add("&7Gamemode: &a" + gamemode.getName());
+        lore.add("&7MatchType: &a" + matchType.name());
+
+        lore.add("&7Number of Teams: &a" + numberOfTeams);
+        lore.add("&7Total Players Needed: &a" + (numberOfTeams * matchType.getSize()));
+
+        if(!isGuildTournament)
+            lore.add("&7Team Size: &a" + matchType.getSize());
+
+        if (isGuildTournament) {
+            lore.add("&7Guild Tournament: &aYes");
+            lore.add("&7Players Per Guild: &a" + matchType.getSize());
+        }
 
         // Info item
         getDecorator().add('I', ItemBuilder.from(Material.PAPER)
                 .name(Text.translate("&eTournament Info"))
-                .lore(List.of(
-                        Text.translate("&7Gamemode: &a" + gamemode.getName()),
-                        Text.translate("&7MatchType: &a" + matchType.name()),
-                        Text.translate("&7Team Size: &a" + matchType.getSize()),
-                        Text.translate("&7Number of Teams: &a" + numberOfTeams),
-                        Text.translate("&7Total Players Needed: &a" + (numberOfTeams * matchType.getSize()))
-                ))
+                .lore(lore.stream().map(Text::translate).toList())
                 .menuItem()
         );
 
@@ -77,17 +95,31 @@ public class TournamentConfirmationMenu extends PersonalizedMenu {
 
     private void createTournament() {
         TournamentManager tm = Services.loadIfPresent(TournamentManager.class);
+        Tournament t;
 
-        Tournament t = new Tournament();
-        t.setId(UUID.randomUUID().toString());
-        t.setGamemodeId(gamemode.getId());
-        t.setCreatorUuid(player.getUniqueId().toString());
-        t.setNumberOfTeams(numberOfTeams);
-        t.setTeamSize(matchType.getSize());
-        t.setState(TournamentState.WAITING);
-        t.setCreatedAt(System.currentTimeMillis());
+        if (isGuildTournament) {
+            // Use the guild tournament creation method
+            t = tm.createGuildTournament(
+                    UUID.randomUUID().toString(),
+                    gamemode.getId(),
+                    player.getUniqueId().toString(),
+                    numberOfTeams,
+                    matchType.getSize()
+            );
+            player.sendMessage(Text.translate("&aGuild tournament created with ID &e" + t.getId()));
+        } else {
+            // Standard tournament creation
+            t = new Tournament();
+            t.setId(UUID.randomUUID().toString());
+            t.setGamemodeId(gamemode.getId());
+            t.setCreatorUuid(player.getUniqueId().toString());
+            t.setNumberOfTeams(numberOfTeams);
+            t.setTeamSize(matchType.getSize());
+            t.setState(TournamentState.WAITING);
+            t.setCreatedAt(System.currentTimeMillis());
 
-        tm.saveTournament(t);
-        player.sendMessage(Text.translate("&aTournament created with ID &e" + t.getId()));
+            tm.saveTournament(t);
+            player.sendMessage(Text.translate("&aTournament created with ID &e" + t.getId()));
+        }
     }
 }
