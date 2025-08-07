@@ -25,9 +25,11 @@ public class SpectateUtil {
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("HH:mm:ss");
     
     private final PlayerRepository playerRepository;
+    private final ServerConfig config;
     
-    public SpectateUtil(PlayerRepository playerRepository) {
+    public SpectateUtil(PlayerRepository playerRepository, ServerConfig config) {
         this.playerRepository = playerRepository;
+        this.config = config;
     }
 
 
@@ -100,12 +102,17 @@ public class SpectateUtil {
      */
     public void sendSpectateRequest(Player spectator, String matchId, boolean hidden) {
         RedisPublisher publisher = Services.loadIfPresent(RedisPublisher.class);
+
         if (publisher != null) {
             SpectateDTO dto = new SpectateDTO();
             dto.setSpectatorUUID(spectator.getUniqueId().toString());
             dto.setMatchId(matchId);
             dto.setHidden(hidden);
+            dto.setIncomingServer(config.getServerName());
+
             publisher.publishSpectateRequest(dto);
+
+            spectator.sendMessage(Text.translate("&7Validating spectate request..."));
         } else {
             spectator.sendMessage(Text.translate("&cSpectate service unavailable."));
         }

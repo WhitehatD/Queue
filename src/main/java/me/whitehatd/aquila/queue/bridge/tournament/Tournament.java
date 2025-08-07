@@ -15,6 +15,7 @@ public class Tournament {
     private int numberOfTeams;
     private int teamSize;  // from matchType
     private long createdAt;
+    private String prize; // Tournament prize description
 
     private TournamentState state;
     private List<String> playerIds = new ArrayList<>();

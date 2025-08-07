@@ -25,18 +25,24 @@ public class TournamentConfirmationMenu extends PersonalizedMenu {
     private final MatchType matchType;
     private final int numberOfTeams;
     private final boolean isGuildTournament;
+    private final String prize;
 
     public TournamentConfirmationMenu(Player player, Gamemode gamemode, MatchType matchType, int numberOfTeams) {
-        this(player, gamemode, matchType, numberOfTeams, false);
+        this(player, gamemode, matchType, numberOfTeams, false, null);
     }
 
     public TournamentConfirmationMenu(Player player, Gamemode gamemode, MatchType matchType, int numberOfTeams, boolean isGuildTournament) {
+        this(player, gamemode, matchType, numberOfTeams, isGuildTournament, null);
+    }
+
+    public TournamentConfirmationMenu(Player player, Gamemode gamemode, MatchType matchType, int numberOfTeams, boolean isGuildTournament, String prize) {
         super(player, 4, Text.translate(isGuildTournament ? "&6Confirm Guild Tournament" : "&6Confirm Tournament"), InteractionModifier.VALUES);
         this.player = player;
         this.gamemode = gamemode;
         this.matchType = matchType;
         this.numberOfTeams = numberOfTeams;
         this.isGuildTournament = isGuildTournament;
+        this.prize = prize;
 
         setupMenu();
     }
@@ -63,6 +69,17 @@ public class TournamentConfirmationMenu extends PersonalizedMenu {
         if (isGuildTournament) {
             lore.add("&7Guild Tournament: &aYes");
             lore.add("&7Players Per Guild: &a" + matchType.getSize());
+        }
+
+        // Prize info - use splitDescription for multi-line support
+        if (prize != null && !prize.isEmpty()) {
+            lore.add("&7Prize:");
+            List<String> prizeLines = splitDescription(prize, 30);
+            for (String line : prizeLines) {
+                lore.add("  " + line);
+            }
+        } else {
+            lore.add("&7Prize: &cNo prize set");
         }
 
         // Info item
@@ -106,6 +123,13 @@ public class TournamentConfirmationMenu extends PersonalizedMenu {
                     numberOfTeams,
                     matchType.getSize()
             );
+
+            // Set prize if available
+            if (prize != null && !prize.isEmpty()) {
+                t.setPrize(prize);
+                tm.saveTournament(t);
+            }
+
             player.sendMessage(Text.translate("&aGuild tournament created with ID &e" + t.getId()));
         } else {
             // Standard tournament creation
@@ -118,8 +142,36 @@ public class TournamentConfirmationMenu extends PersonalizedMenu {
             t.setState(TournamentState.WAITING);
             t.setCreatedAt(System.currentTimeMillis());
 
+            // Set prize if available
+            if (prize != null && !prize.isEmpty()) {
+                t.setPrize(prize);
+            }
+
             tm.saveTournament(t);
             player.sendMessage(Text.translate("&aTournament created with ID &e" + t.getId()));
         }
+    }
+
+    private List<String> splitDescription(String text, int lineLength) {
+        List<String> result = new ArrayList<>();
+        String[] words = text.split("\\s+");
+        StringBuilder currentLine = new StringBuilder("&7");
+
+        for (String word : words) {
+            if (currentLine.length() + word.length() > lineLength) {
+                result.add(currentLine.toString());
+                currentLine = new StringBuilder("&7");
+            }
+            if (currentLine.length() > 2) { // 2 is the length of "&7"
+                currentLine.append(" ");
+            }
+            currentLine.append(word);
+        }
+
+        if (currentLine.length() > 2) {
+            result.add(currentLine.toString());
+        }
+
+        return result;
     }
 }

@@ -7,4 +7,5 @@ public class SpectateDTO {
     private String spectatorUUID;
     private String matchId;
     private boolean hidden;
+    private String incomingServer; // The server that originated the spectate request
 }

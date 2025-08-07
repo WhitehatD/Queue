@@ -19,45 +19,73 @@ import java.util.UUID;
 @Log
 public class RedisArenaReadySubscriber extends JedisPubSub {
 
+    private static final String CHANNEL_BASE = "queue.arena.ready.";
+
     @Override
     public void onMessage(String channel, String message) {
-        ServerConfig config     = Services.loadIfPresent(ServerConfig.class);
-        String incomingChannel = "queue.arena.ready." + config.getServerName();
-
-        log.info("Incoming channel: " + incomingChannel);
-        log.info("Message: " + message);
-
-        if (!incomingChannel.equals(channel)) return;
         try {
-            ArenaReadyMessage readyMsg = SupervisorLoader.GSON.fromJson(message, ArenaReadyMessage.class);
+            ServerConfig config = Services.loadIfPresent(ServerConfig.class);
+            if (config == null) {
+                log.severe("ServerConfig not available, cannot process arena ready message");
+                return;
+            }
 
+            String expectedChannel = CHANNEL_BASE + config.getServerName();
+            log.info("Received message on channel: " + channel + ", expected: " + expectedChannel);
+
+            if (!expectedChannel.equals(channel)) {
+                log.info("Ignoring message on unexpected channel");
+                return;
+            }
+
+            ArenaReadyMessage readyMsg = SupervisorLoader.GSON.fromJson(message, ArenaReadyMessage.class);
+            log.info("Arena ready notification received for " +
+                    readyMsg.getTeamA().size() + " vs " + readyMsg.getTeamB().size() + " players");
+
+            // Combine both teams
+            List<String> allPlayers = new ArrayList<>(readyMsg.getTeamA());
+            allPlayers.addAll(readyMsg.getTeamB());
+
+            // Check if all players are still connected
+            boolean allConnected = true;
+            for (String uuid : allPlayers) {
+                Player player = Bukkit.getPlayer(UUID.fromString(uuid));
+                if (player == null) {
+                    log.severe("Player " + uuid + " disconnected while waiting for arena to be ready");
+                    allConnected = false;
+                    break;
+                }
+            }
+
+            if (!allConnected) {
+                log.severe("Not all players are connected - aborting teleportation");
+                return;
+            }
+
+            // Create plugin message data for BungeeCord
             ByteArrayDataOutput out = ByteStreams.newDataOutput();
             out.writeUTF("Connect");
             out.writeUTF("arena");
 
-            List<String> all = new ArrayList<>(readyMsg.getTeamA());
-            all.addAll(readyMsg.getTeamB());
+            // Capture final reference for the lambda
+            final List<String> playersToSend = allPlayers;
 
-            for (String uuid : all) {
-                Player player = Bukkit.getPlayer(UUID.fromString(uuid));
-                if (player == null) {
-                    log.severe("Someone disconnected while waiting for the arena to be ready. Stopped processing.");
-                    return;
-                }
-            }
-
+            // Schedule synchronous task to send plugin messages
             Bukkit.getScheduler().runTask(Services.loadIfPresent(QueuePlugin.class), () -> {
-                for (String uuid : all) {
+                int teleported = 0;
+                for (String uuid : playersToSend) {
                     Player player = Bukkit.getPlayer(UUID.fromString(uuid));
                     if (player != null) {
                         player.sendPluginMessage(
                                 Services.loadIfPresent(QueuePlugin.class), "BungeeCord", out.toByteArray());
+                        teleported++;
                     }
                 }
+                log.info("Teleported " + teleported + "/" + playersToSend.size() + " players to arena server");
             });
 
         } catch (Exception e) {
-            log.severe("Error processing queue.arena.ready message in queue plugin: " + e.getMessage());
+            log.severe("Error processing arena ready message: " + e.getMessage());
             e.printStackTrace();
         }
     }
