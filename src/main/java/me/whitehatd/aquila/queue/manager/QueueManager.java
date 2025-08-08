@@ -675,21 +675,6 @@ public class QueueManager {
                 }
                 message.setLoadouts(loadouts);
 
-                // Select arena with error handling
-                try {
-                    List<String> arenas = gamemode.getArenas();
-                    if (arenas == null || arenas.isEmpty()) {
-                        log.error("No arenas available for gamemode {}", gamemode.getName());
-                        return;
-                    }
-                    String arenaName = getRandomString(arenas);
-                    message.setArenaName(arenaName);
-                    log.debug("Selected arena: {}", arenaName);
-                } catch (Exception e) {
-                    log.error("Failed to select arena: {}", e.getMessage());
-                    return;
-                }
-
                 message.setGamemodeId(gamemode.getId());
 
                 // Publish match start message
@@ -741,7 +726,6 @@ public class QueueManager {
             });
             message.setLoadouts(loadouts);
 
-            message.setArenaName(getRandomString(gamemode.getArenas()));
             message.setGamemodeId(gamemode.getId());
 
             Map<String, Object> extraSettings = new HashMap<>();
@@ -755,15 +739,6 @@ public class QueueManager {
             log.info("Created party duel match between {} and {} (Gamemode: {})", teamAStr, teamBStr, gamemodeManager.getGamemode(gamemodeId).getName());
         });
         return true;
-    }
-
-
-    public String getRandomString(List<String> list) {
-        if (list == null || list.isEmpty()) {
-            throw new IllegalArgumentException("List must not be null or empty");
-        }
-        int randomIndex = ThreadLocalRandom.current().nextInt(list.size());
-        return list.get(randomIndex);
     }
 
     /**

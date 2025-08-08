@@ -4,6 +4,7 @@ import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.util.Services;
 import gg.supervisor.util.chat.Text;
 import lombok.extern.slf4j.Slf4j;
+import me.whitehatd.aquila.queue.QueuePlugin;
 import me.whitehatd.aquila.queue.bridge.gamemode.GamemodeRepository;
 import me.whitehatd.aquila.queue.bridge.guild.Guild;
 import me.whitehatd.aquila.queue.bridge.guild.GuildRepository;
@@ -31,7 +32,6 @@ import java.util.concurrent.CompletableFuture;
  * Orchestrates tournament flow: countdown, bracket creation,
  * unified match dispatch, and match-completion handling.
  */
-
 @Slf4j
 @Component
 public class TournamentService {
@@ -44,6 +44,7 @@ public class TournamentService {
     private final PlayerRepository playerRepo;
     private final ServerConfig config;
     private final GuildRepository guildRepo;
+    private final TournamentAnnouncements announcements;
 
     public TournamentService(CountdownService countdown,
                              BracketGenerator bracketGen,
@@ -52,7 +53,8 @@ public class TournamentService {
                              RedisPublisher redis,
                              PlayerRepository playerRepo,
                              ServerConfig config,
-                             GuildRepository guildRepo) {
+                             GuildRepository guildRepo,
+                             TournamentAnnouncements announcements) {
         this.config = config;
         this.countdown = countdown;
         this.bracketGen = bracketGen;
@@ -61,135 +63,95 @@ public class TournamentService {
         this.redis = redis;
         this.playerRepo = playerRepo;
         this.guildRepo = guildRepo;
-
+        this.announcements = announcements; // NEW
     }
+
+    /** Call this right after creating a tournament (see usage below). */
 
     public void joinTournament(Player leader, String tournamentId) {
         String leaderUuid = leader.getUniqueId().toString();
         Tournament t = manager.getTournament(tournamentId);
         PartyManager partyMgr = Services.loadIfPresent(PartyManager.class);
 
-        // Check if tournament exists and is in WAITING state
         if (t == null || t.getState() != TournamentState.WAITING) {
             leader.sendMessage(Text.translate("&cThat tournament is not open for joining."));
             return;
         }
 
-        // Special handling for guild tournaments
         if (t.isGuildTournament()) {
-            // Get guild service to check player's guild
             String guildName = getPlayerGuild(leader);
-
             if (guildName == null) {
                 leader.sendMessage(Text.translate("&cYou need to be in a guild to join this tournament."));
                 return;
             }
-
-            // Check if adding player would exceed guild's limit for this tournament
             if (t.getGuildPlayerCount(guildName) >= t.getTeamSize()) {
                 leader.sendMessage(Text.translate("&cYour guild already has the maximum number of players (" +
-                                                 t.getTeamSize() + ") in this tournament."));
+                        t.getTeamSize() + ") in this tournament."));
                 return;
             }
-
-            // 1) Party logic for guild tournaments
             Party party = partyMgr.getParty(leaderUuid);
             if (party != null) {
                 leader.sendMessage(Text.translate("&eJoining as a party for guild tournaments is not supported. Please join individually."));
                 return;
             }
-
-
-            // 2) Solo join for guild tournament
             boolean success = manager.addGuildPlayer(tournamentId, leaderUuid, guildName);
             if (!success) {
-                leader.sendMessage(Text.translate(
-                        "&cUnable to join: you might already be in a tournament, it's full, or your guild has reached its player limit."
-                ));
+                leader.sendMessage(Text.translate("&cUnable to join: you might already be in a tournament, it's full, or your guild has reached its player limit."));
                 return;
             }
-
             leader.sendMessage(Text.translate("&aJoined guild tournament &e" + tournamentId));
             onTournamentUpdated(t);
             return;
         }
 
-        // Standard tournament joining logic (non-guild)
-        // 1) Party logic
+        // Non-guild tournaments (party or solo) — unchanged
         Party party = partyMgr.getParty(leaderUuid);
         if (party != null) {
-            // Only the leader can join-for-all
             if (!party.getLeader().equals(leaderUuid)) {
                 leader.sendMessage(Text.translate("&cOnly the party leader can join the tournament for the whole party."));
                 return;
             }
 
-            // Check capacity
             int maxPlayers = t.getNumberOfTeams() * t.getTeamSize();
             int current  = t.getPlayerIds().size();
             int partySize = party.getMembers().size();
             int freeSlots = maxPlayers - current;
             if (partySize > freeSlots) {
-                leader.sendMessage(Text.translate(
-                        "&cNot enough space: your party of &e" + partySize +
-                                " &cwon't fit (&e" + freeSlots + " &cslots left)."
-                ));
+                leader.sendMessage(Text.translate("&cNot enough space: your party of &e" + partySize +
+                        " &cwon't fit (&e" + freeSlots + " &cslots left)."));
                 return;
             }
-
-            // Check none are already in another tournament
             for (String memberUuid : party.getMembers()) {
                 if (manager.getPlayerToTournament().containsKey(memberUuid)) {
                     String name = playerRepo.find(memberUuid).getPlayerName();
-                    leader.sendMessage(Text.translate(
-                            "&cCannot add party: &e" + name + " &cis already in a tournament."
-                    ));
+                    leader.sendMessage(Text.translate("&cCannot add party: &e" + name + " &cis already in a tournament."));
                     return;
                 }
             }
-
-            // All clear - add each member
             for (String memberUuid : party.getMembers()) {
-                // This will update cache, playerToTournament, and persist
                 manager.addPlayer(tournamentId, memberUuid);
-
                 Player member = Bukkit.getPlayer(UUID.fromString(memberUuid));
                 if (member != null && member.isOnline()) {
-                    member.sendMessage(Text.translate(
-                            "&aYou've been added to a tournament by your party leader."
-                    ));
+                    member.sendMessage(Text.translate("&aYou've been added to a tournament by your party leader."));
                 }
             }
-
-            // Re-evaluate countdown/start
             onTournamentUpdated(t);
             return;
         }
 
-        // 2) Solo join (exactly as before)
-        String soloUuid = leaderUuid;
-        boolean success = manager.addPlayer(tournamentId, soloUuid);
+        boolean success = manager.addPlayer(tournamentId, leaderUuid);
         if (!success) {
-            leader.sendMessage(Text.translate(
-                    "&cUnable to join: you might already be in a tournament, it's full, or not joinable."
-            ));
+            leader.sendMessage(Text.translate("&cUnable to join: you might already be in a tournament, it's full, or not joinable."));
             return;
         }
-
         leader.sendMessage(Text.translate("&aJoined tournament &e" + tournamentId));
         onTournamentUpdated(t);
     }
 
-    /**
-     * Helper method to get a player's guild name.
-     * Returns null if the player is not in a guild.
-     */
     private String getPlayerGuild(Player player) {
         Optional<Guild> opt = guildRepo.values().stream()
                 .filter(g -> g.getMembers().contains(player.getUniqueId()))
                 .findFirst();
-
-        // Not in a guild
         return opt.map(Guild::getName).orElse(null);
     }
 
@@ -203,10 +165,8 @@ public class TournamentService {
         }
 
         manager.removePlayerFromAllTournaments(playerUuid);
-
         player.sendMessage(Text.translate("&aYou have left the tournament."));
     }
-
 
     public void cancelTournament(Player p, String tournamentId) {
         Tournament t = manager.getTournament(tournamentId);
@@ -214,7 +174,6 @@ public class TournamentService {
             p.sendMessage(Text.translate("&cCannot cancel now."));
             return;
         }
-        // check ownership/perm
         if (!t.getCreatorUuid().equals(p.getUniqueId().toString())
                 && !p.hasPermission("aquila.tournaments.cancel.any")) {
             p.sendMessage(Text.translate("&cNo permission."));
@@ -223,6 +182,11 @@ public class TournamentService {
 
         manager.cancelTournament(tournamentId);
         p.sendMessage(Text.translate("&cTournament cancelled."));
+
+        Bukkit.getScheduler().runTask(
+                Services.loadIfPresent(QueuePlugin.class),
+                () -> announcements.announceTournamentCancelled(t)
+        );
     }
 
     /** Called whenever players join/leave to trigger countdown if full. */
@@ -238,9 +202,16 @@ public class TournamentService {
                     sec -> broadcastTitle(t, "&eTournament starts in", String.format("&6%ds", sec)),
                     () -> CompletableFuture.runAsync(() -> startTournament(t), redis.getExecutorService()),
                     () -> {
+                        // Countdown aborted → back to WAITING and re-announce joinable
                         t.setState(TournamentState.WAITING);
                         manager.saveTournament(t);
                         broadcastTitle(t, "&cCountdown aborted", "&eWaiting for players");
+
+                        // On main thread, announce joinable again so people know they can fill it
+                        Bukkit.getScheduler().runTask(
+                                Services.loadIfPresent(QueuePlugin.class),
+                                () -> announcements.announceJoinableTournament(t)
+                        );
                     }
             );
         }
@@ -253,10 +224,8 @@ public class TournamentService {
 
         CompletableFuture.supplyAsync(() -> {
                     if (t.isGuildTournament()) {
-                        // For guild tournaments, use guild-specific bracket generation
                         return bracketGen.generateGuildBracket(t);
                     } else {
-                        // For standard tournaments, use regular bracket generation
                         return bracketGen.generateFullBracket(new ArrayList<>(t.getPlayerIds()), t.getTeamSize());
                     }
                 },
@@ -264,25 +233,21 @@ public class TournamentService {
         ).thenAccept(rounds -> {
             t.setRounds(rounds);
             manager.saveTournament(t);
+
+            // Announce tournament start on the main thread
+            Bukkit.getScheduler().runTask(
+                    Services.loadIfPresent(QueuePlugin.class),
+                    () -> announcements.announceTournamentStart(t)
+            );
+
             spawnMatches(t, true, 0);
             broadcastTitle(t, "&aTournament starting shortly!", "&eGood luck");
         });
     }
 
-    /**
-     * Sends matches to Redis:
-     *   • firstRound  → teleportPlayers = true  (queue → arena hop)
-     *   • laterRounds → teleportPlayers = false (already on arena server)
-     *
-     * Bye-matches (one team missing) are **not** published – the winner is
-     * already known, so we simply let the round-completion logic advance
-     * automatically.
-     */
     private void spawnMatches(Tournament t, boolean firstRound, int roundIdx) {
-
         TournamentRound round = t.getRounds().get(roundIdx);
 
-        /* -------- previous arenas (needed for clean-up on arena node) ------- */
         Set<String> prevArenas = new HashSet<>();
         if (!firstRound) {
             t.getRounds().get(roundIdx - 1).getMatches().stream()
@@ -297,17 +262,13 @@ public class TournamentService {
             List<String> a = m.getTeamA();
             List<String> b = m.getTeamB();
 
-            /* ───── BYE  → auto-advance & notify team ───── */
             if (a == null || a.isEmpty() || b == null || b.isEmpty()) {
-
-                m.setWinnerTeamIndex(a == null || a.isEmpty() ? 1 : 0);   // mark winner
-                // ⇢ inform the client arena so players get the title
+                m.setWinnerTeamIndex(a == null || a.isEmpty() ? 1 : 0);
                 TournamentWaitMessage wait = new TournamentWaitMessage();
                 wait.setTournamentId(t.getId());
                 wait.setPlayerIds(a == null || a.isEmpty() ? b : a);
                 wait.setRoundIdx(roundIdx);
                 wait.setTotalRounds(t.getRounds().size());
-
                 redis.sendTournamentWait(wait);
                 continue;
             }
@@ -333,20 +294,16 @@ public class TournamentService {
             extra.put("matchIdx",     i);
             extra.put("totalRounds",  t.getRounds().size());
             extra.put("isFinal",      roundIdx == t.getRounds().size() - 1);
-            extra.put("prevArenas",  new ArrayList<>(prevArenas));   // may be []
+            extra.put("prevArenas",   new ArrayList<>(prevArenas));
 
             msg.setExtraSettings(extra);
-
             redis.sendMatchStart(msg);
         }
 
         manager.saveTournament(t);
     }
 
-    /* small helper to keep original loadout-building logic in one place */
-    private Map<String, Map<Integer,String>> buildLoadouts(
-            List<String> a, List<String> b, String gmId) {
-
+    private Map<String, Map<Integer,String>> buildLoadouts(List<String> a, List<String> b, String gmId) {
         var playerRepo   = Services.loadIfPresent(PlayerRepository.class);
         var gamemodeRepo = Services.loadIfPresent(GamemodeRepository.class);
 
@@ -367,7 +324,6 @@ public class TournamentService {
 
     /** Processes a match-completion coming from the arena side. */
     public void onMatchComplete(TournamentMatchCompleteMessage dto) {
-
         Tournament t = manager.getTournament(dto.getTournamentId());
         if (t == null) return;
 
@@ -378,57 +334,51 @@ public class TournamentService {
         tm.setArenaReference  (dto.getPreviousArenaReference());
         manager.saveTournament(t);
 
-        /* wait until every match in this round has a winner */
         boolean allDone = round.getMatches().stream()
                 .allMatch(m -> m.getWinnerTeamIndex() >= 0);
         if (!allDone) return;
 
-        /* ===== round completed – decide what’s next ===== */
         int nextIdx = dto.getRoundIndex() + 1;
 
-        /* no more rounds → tournament over */
         if (nextIdx >= t.getRounds().size()) {
+            // Complete tournament (this sets winners internally)
             manager.completeTournament(t);
+
+            // Announce completion on the main thread (winners now set)
+            Bukkit.getScheduler().runTaskLater(
+                    Services.loadIfPresent(QueuePlugin.class),
+                    () -> announcements.announceTournamentCompletion(t), 10L
+            );
             return;
         }
 
         TournamentRound next = t.getRounds().get(nextIdx);
-
-        /* collect winners from the round we just finished */
         List<List<String>> winners = round.getMatches().stream()
                 .map(m -> m.getWinnerTeamIndex() == 0 ? m.getTeamA() : m.getTeamB())
                 .toList();
 
-        /* wire winners into the next-round bracket */
         for (int i = 0; i < winners.size(); i += 2) {
             int slot      = i / 2;
             TournamentMatch target = next.getMatches().get(slot);
-
-            TournamentMatch src    = round.getMatches().get(i);   // ← winner’s match
+            TournamentMatch src    = round.getMatches().get(i);
 
             target.setTeamA(winners.get(i));
 
-            if (i + 1 < winners.size()) {               // real match next round
+            if (i + 1 < winners.size()) {
                 target.setTeamB(winners.get(i + 1));
                 target.setWinnerTeamIndex(-1);
-            } else {                                    // bye → auto-advance
+            } else {
                 target.setTeamB(null);
                 target.setWinnerTeamIndex(0);
-
-                /* ---------- NEW ---------- */
                 target.setArenaReference(src.getArenaReference());
             }
         }
 
         manager.saveTournament(t);
-
-        /* finally, publish the next real matches (BYEs skipped) */
-        spawnMatches(t, /* firstRound = */ false, /* roundIdx = */ nextIdx);
-
+        spawnMatches(t, false, nextIdx);
         log.info("Tournament {} → round {} dispatched", t.getId(), nextIdx);
     }
 
-    /** Broadcasts a title to all players in the tournament. */
     private void broadcastTitle(Tournament t, String title, String subtitle) {
         t.getPlayerIds().stream()
                 .map(UUID::fromString)

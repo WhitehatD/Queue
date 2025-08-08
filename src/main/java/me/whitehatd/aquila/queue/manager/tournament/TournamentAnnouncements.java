@@ -213,6 +213,33 @@ public class TournamentAnnouncements {
         }
     }
 
+
+    public void announceTournamentCancelled(Tournament tournament) {
+        // Gamemode
+        String gamemodeDisplayName = "Unknown";
+        if (gamemodeRepo.find(tournament.getGamemodeId()) != null) {
+            gamemodeDisplayName = gamemodeRepo.find(tournament.getGamemodeId()).getName();
+        }
+
+        String tournamentType = tournament.isGuildTournament() ? "Guild Tournament" : "Tournament";
+        String format = tournament.getTeamSize() + "v" + tournament.getTeamSize();
+
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            player.sendMessage(Text.translate(LINE_SEPARATOR));
+            player.sendMessage(Text.translate(""));
+            player.sendMessage(Text.translate(TOURNAMENT_PREFIX));
+            player.sendMessage(Text.translate("&c" + tournamentType + " has been cancelled."));
+            player.sendMessage(Text.translate(""));
+            player.sendMessage(Text.translate("&e▶ &fGamemode: &b" + gamemodeDisplayName));
+            player.sendMessage(Text.translate("&e▶ &fFormat: &b" + format));
+            player.sendMessage(Text.translate(""));
+            player.sendMessage(Text.translate("&7We’ll announce the next one soon."));
+            player.sendMessage(Text.translate(""));
+            player.sendMessage(Text.translate(LINE_SEPARATOR));
+        }
+    }
+
+
     /**
      * Periodically announces joinable tournaments (every 2 minutes)
      */
@@ -222,7 +249,7 @@ public class TournamentAnnouncements {
             if (tournament.getState() == TournamentState.WAITING) {
                 announceJoinableTournament(tournament);
                 // Schedule next announcement
-                scheduleRecurringAnnouncement(tournament, 120); // 2 minutes
+                scheduleRecurringAnnouncement(tournament, 30);
             }
         }, delaySeconds * 20L); // Convert to ticks
     }

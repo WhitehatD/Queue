@@ -21,12 +21,14 @@ public class TournamentManager {
     private final TournamentRepository repo;
     private final Map<String, Tournament> cache;
     private final Map<String, String> playerToTournament;
+    private final TournamentAnnouncements announcements;
 
-    public TournamentManager(RedisPublisher redis, TournamentRepository repo) {
+    public TournamentManager(RedisPublisher redis, TournamentRepository repo, TournamentAnnouncements announcements) {
         this.redis = redis;
         this.repo = repo;
         this.cache = new ConcurrentHashMap<>();
         this.playerToTournament = new ConcurrentHashMap<>();
+        this.announcements = announcements;
     }
 
     public Map<String, String> getPlayerToTournament() {
@@ -67,6 +69,7 @@ public class TournamentManager {
         t.getPlayerIds().add(playerUuid);
         playerToTournament.put(playerUuid, tournamentId);
         saveTournament(t);
+
         return true;
     }
 
@@ -91,6 +94,7 @@ public class TournamentManager {
         t.getPlayerIds().add(playerUuid);
         playerToTournament.put(playerUuid, tournamentId);
         saveTournament(t);
+
         return true;
     }
 
@@ -113,6 +117,30 @@ public class TournamentManager {
         t.setGuildTournament(true);
 
         saveTournament(t);
+
+        onTournamentCreated(t);
+
+        return t;
+    }
+
+    /**
+     * Creates a new regular tournament.
+     */
+    public Tournament createTournament(String id, String gamemodeId, String creatorUuid,
+                                     int numberOfTeams, int teamSize) {
+        Tournament t = new Tournament();
+        t.setId(id);
+        t.setGamemodeId(gamemodeId);
+        t.setCreatorUuid(creatorUuid);
+        t.setNumberOfTeams(numberOfTeams);
+        t.setTeamSize(teamSize);
+        t.setCreatedAt(System.currentTimeMillis());
+        t.setState(TournamentState.WAITING);
+
+        saveTournament(t);
+
+        onTournamentCreated(t);
+
         return t;
     }
 
@@ -158,6 +186,8 @@ public class TournamentManager {
         t.setState(TournamentState.COMPLETED);
         t.setEndTime(System.currentTimeMillis());
 
+        String winnerId = null;
+
         // Get the final match to determine winners
         if (t.getRounds() != null && !t.getRounds().isEmpty()) {
             TournamentRound finalRound = t.getRounds().getLast();
@@ -180,6 +210,7 @@ public class TournamentManager {
                         for (Map.Entry<String, List<String>> entry : t.getGuildToPlayerIds().entrySet()) {
                             if (entry.getValue().contains(winningTeam.getFirst())) {
                                 t.setWinningGuildName(entry.getKey());
+                                winnerId = winningTeam.getFirst(); // Use first player as representative
                                 break;
                             }
                         }
@@ -188,6 +219,7 @@ public class TournamentManager {
                     // For regular tournaments, set the winning player IDs
                     if (winningTeam != null) {
                         t.setWinningPlayerIds(new ArrayList<>(winningTeam));
+                        winnerId = winningTeam.getFirst(); // Use first player as representative
                     }
                 }
             }
@@ -199,6 +231,11 @@ public class TournamentManager {
         // Clean up
         removeTournament(t.getId());
         t.getPlayerIds().forEach(playerToTournament::remove);
+    }
+
+    public void onTournamentCreated(Tournament t) {
+        // Start recurring public announcements while WAITING
+        announcements.scheduleRecurringAnnouncement(t, 0);
     }
 
     /**
