@@ -4,14 +4,13 @@ import com.google.common.collect.ImmutableMap;
 import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.loader.SupervisorLoader;
 import gg.supervisor.core.util.Services;
+import me.whitehatd.aquila.queue.bridge.guild.Guild;
+import me.whitehatd.aquila.queue.bridge.guild.GuildRepository;
 import me.whitehatd.aquila.queue.bridge.tournament.*;
 import me.whitehatd.aquila.queue.redis.RedisPublisher;
 import redis.clients.jedis.Jedis;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -22,13 +21,16 @@ public class TournamentManager {
     private final Map<String, Tournament> cache;
     private final Map<String, String> playerToTournament;
     private final TournamentAnnouncements announcements;
+    private final GuildRepository guildRepository;
 
-    public TournamentManager(RedisPublisher redis, TournamentRepository repo, TournamentAnnouncements announcements) {
+    public TournamentManager(RedisPublisher redis, TournamentRepository repo, GuildRepository guildRepository,
+                             TournamentAnnouncements announcements) {
         this.redis = redis;
         this.repo = repo;
         this.cache = new ConcurrentHashMap<>();
         this.playerToTournament = new ConcurrentHashMap<>();
         this.announcements = announcements;
+        this.guildRepository = guildRepository;
     }
 
     public Map<String, String> getPlayerToTournament() {
@@ -78,7 +80,7 @@ public class TournamentManager {
      * Returns true if join succeeded; false if already in another tournament,
      * full, not in WAITING state, or exceeds guild player limit.
      */
-    public synchronized boolean addGuildPlayer(String tournamentId, String playerUuid, String guildName) {
+    public synchronized boolean addGuildPlayer(String tournamentId, String playerUuid, String guildId) {
         if (playerToTournament.containsKey(playerUuid)) return false;
 
         Tournament t = cache.get(tournamentId);
@@ -89,7 +91,7 @@ public class TournamentManager {
         if (t.getPlayerIds().size() >= needed) return false;
 
         // Check if adding this player would exceed the guild's player limit
-        if (!t.addGuildPlayer(guildName, playerUuid)) return false;
+        if (!t.addGuildPlayer(guildId, playerUuid)) return false;
 
         t.getPlayerIds().add(playerUuid);
         playerToTournament.put(playerUuid, tournamentId);
@@ -186,8 +188,6 @@ public class TournamentManager {
         t.setState(TournamentState.COMPLETED);
         t.setEndTime(System.currentTimeMillis());
 
-        String winnerId = null;
-
         // Get the final match to determine winners
         if (t.getRounds() != null && !t.getRounds().isEmpty()) {
             TournamentRound finalRound = t.getRounds().getLast();
@@ -209,17 +209,20 @@ public class TournamentManager {
                         // Find which guild these players belong to
                         for (Map.Entry<String, List<String>> entry : t.getGuildToPlayerIds().entrySet()) {
                             if (entry.getValue().contains(winningTeam.getFirst())) {
-                                t.setWinningGuildName(entry.getKey());
-                                winnerId = winningTeam.getFirst(); // Use first player as representative
+                                t.setWinningGuildId(entry.getKey());
+
+                                Guild guild = guildRepository.find(entry.getKey());
+                                if(guild != null) {
+                                    guild.setTournamentWins(guild.getTournamentWins() + 1);
+                                    guildRepository.save(entry.getKey(), guild);
+                                }
                                 break;
                             }
                         }
                     }
                 } else {
-                    // For regular tournaments, set the winning player IDs
                     if (winningTeam != null) {
                         t.setWinningPlayerIds(new ArrayList<>(winningTeam));
-                        winnerId = winningTeam.getFirst(); // Use first player as representative
                     }
                 }
             }

@@ -112,8 +112,8 @@ public class TournamentHistoryMenu extends PersonalizedMenu {
      * Helper method to determine the winning team from the tournament's final round.
      */
     private String getWinnerString(Tournament t) {
-        if (t.isGuildTournament() && t.getWinningGuildName() != null) {
-            return t.getWinningGuildName();
+        if (t.isGuildTournament() && t.getWinningGuildId() != null) {
+            return guildRepository.find(t.getWinningGuildId()).getName();
         } else if (!t.getWinningPlayerIds().isEmpty()) {
             // Convert player UUID strings to names
             return t.getWinningPlayerIds().stream()

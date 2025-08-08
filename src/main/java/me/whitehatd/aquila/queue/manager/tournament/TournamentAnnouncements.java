@@ -4,6 +4,7 @@ import gg.supervisor.core.annotation.Component;
 import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.QueuePlugin;
 import me.whitehatd.aquila.queue.bridge.gamemode.GamemodeRepository;
+import me.whitehatd.aquila.queue.bridge.guild.GuildRepository;
 import me.whitehatd.aquila.queue.bridge.tournament.Tournament;
 import me.whitehatd.aquila.queue.bridge.tournament.TournamentState;
 import org.bukkit.Bukkit;
@@ -28,10 +29,12 @@ public class TournamentAnnouncements {
 
     private final QueuePlugin plugin;
     private final GamemodeRepository gamemodeRepo;
+    private final GuildRepository guildRepo;
 
-    public TournamentAnnouncements(QueuePlugin plugin, GamemodeRepository gamemodeRepo) {
+    public TournamentAnnouncements(QueuePlugin plugin, GamemodeRepository gamemodeRepo, GuildRepository guildRepo) {
         this.plugin = plugin;
         this.gamemodeRepo = gamemodeRepo;
+        this.guildRepo = guildRepo;
     }
 
     /**
@@ -164,8 +167,8 @@ public class TournamentAnnouncements {
         // Determine winners based on tournament type
         String winnerDisplay = "&cNo winners determined";
 
-        if (tournament.isGuildTournament() && tournament.getWinningGuildName() != null) {
-            winnerDisplay = "&6Winner Guild: &e" + tournament.getWinningGuildName();
+        if (tournament.isGuildTournament() && tournament.getWinningGuildId() != null) {
+            winnerDisplay = "&6Winner Guild: &e" + guildRepo.find(tournament.getWinningGuildId()).getName();
         } else if (!tournament.isGuildTournament() && tournament.getWinningPlayerIds() != null && !tournament.getWinningPlayerIds().isEmpty()) {
             // For regular tournament, display player names
             List<String> winnerNames = new ArrayList<>();

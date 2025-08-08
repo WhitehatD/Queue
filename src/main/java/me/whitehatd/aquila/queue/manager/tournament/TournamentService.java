@@ -79,12 +79,12 @@ public class TournamentService {
         }
 
         if (t.isGuildTournament()) {
-            String guildName = getPlayerGuild(leader);
-            if (guildName == null) {
+            String guildId = getPlayerGuildId(leader);
+            if (guildId == null) {
                 leader.sendMessage(Text.translate("&cYou need to be in a guild to join this tournament."));
                 return;
             }
-            if (t.getGuildPlayerCount(guildName) >= t.getTeamSize()) {
+            if (t.getGuildPlayerCount(guildId) >= t.getTeamSize()) {
                 leader.sendMessage(Text.translate("&cYour guild already has the maximum number of players (" +
                         t.getTeamSize() + ") in this tournament."));
                 return;
@@ -94,7 +94,7 @@ public class TournamentService {
                 leader.sendMessage(Text.translate("&eJoining as a party for guild tournaments is not supported. Please join individually."));
                 return;
             }
-            boolean success = manager.addGuildPlayer(tournamentId, leaderUuid, guildName);
+            boolean success = manager.addGuildPlayer(tournamentId, leaderUuid, guildId);
             if (!success) {
                 leader.sendMessage(Text.translate("&cUnable to join: you might already be in a tournament, it's full, or your guild has reached its player limit."));
                 return;
@@ -148,11 +148,11 @@ public class TournamentService {
         onTournamentUpdated(t);
     }
 
-    private String getPlayerGuild(Player player) {
+    private String getPlayerGuildId(Player player) {
         Optional<Guild> opt = guildRepo.values().stream()
                 .filter(g -> g.getMembers().contains(player.getUniqueId()))
                 .findFirst();
-        return opt.map(Guild::getName).orElse(null);
+        return opt.map(Guild::getId).orElse(null);
     }
 
     public void leaveTournament(Player player) {
