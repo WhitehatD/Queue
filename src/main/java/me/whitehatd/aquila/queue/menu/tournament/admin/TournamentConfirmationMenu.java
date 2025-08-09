@@ -9,6 +9,7 @@ import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.bridge.gamemode.Gamemode;
 import me.whitehatd.aquila.queue.bridge.match.MatchType;
 import me.whitehatd.aquila.queue.bridge.tournament.Tournament;
+import me.whitehatd.aquila.queue.manager.tournament.TournamentCooldownService;
 import me.whitehatd.aquila.queue.manager.tournament.TournamentManager;
 import me.whitehatd.aquila.queue.bridge.tournament.TournamentState;
 import org.bukkit.Material;

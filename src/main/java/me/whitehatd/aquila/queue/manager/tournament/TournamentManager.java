@@ -22,15 +22,17 @@ public class TournamentManager {
     private final Map<String, String> playerToTournament;
     private final TournamentAnnouncements announcements;
     private final GuildRepository guildRepository;
+    private final TournamentCooldownService cds;
 
     public TournamentManager(RedisPublisher redis, TournamentRepository repo, GuildRepository guildRepository,
-                             TournamentAnnouncements announcements) {
+                             TournamentAnnouncements announcements, TournamentCooldownService cds) {
         this.redis = redis;
         this.repo = repo;
         this.cache = new ConcurrentHashMap<>();
         this.playerToTournament = new ConcurrentHashMap<>();
         this.announcements = announcements;
         this.guildRepository = guildRepository;
+        this.cds = cds;
     }
 
     public Map<String, String> getPlayerToTournament() {
@@ -122,6 +124,8 @@ public class TournamentManager {
 
         onTournamentCreated(t);
 
+        cds.recordCreate(UUID.fromString(creatorUuid));
+
         return t;
     }
 
@@ -143,6 +147,8 @@ public class TournamentManager {
 
         onTournamentCreated(t);
 
+        cds.recordCreate(UUID.fromString(creatorUuid));
+         
         return t;
     }
 

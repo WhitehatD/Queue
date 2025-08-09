@@ -74,6 +74,9 @@ public class PlayerData {
 
     private Map<String, Map<Integer, String>> gamemodeLoadouts = new HashMap<>();
 
+    // Last time the player initiated a tournament create (epoch ms)
+    private long lastTournamentCreateAtMs = 0L;
+
     /**
      * Returns the loadout for the specified gamemode as a mapping from slot to ItemStack.
      * If no loadout is found, returns null.

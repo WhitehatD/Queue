@@ -8,6 +8,7 @@ import gg.supervisor.core.util.Services;
 import gg.supervisor.util.chat.Text;
 import me.whitehatd.aquila.queue.bridge.match.MatchType;
 import me.whitehatd.aquila.queue.manager.tournament.TournamentService;
+import me.whitehatd.aquila.queue.manager.tournament.TournamentCooldownService;
 import me.whitehatd.aquila.queue.menu.tournament.TournamentListMenu;
 import me.whitehatd.aquila.queue.menu.tournament.admin.TournamentGamemodeMenu;
 import org.bukkit.command.CommandSender;
@@ -43,6 +44,15 @@ public class TournamentCommand extends BaseCommand {
     @CommandCompletion("@numbers @modes")
     @Description("Create a new tournament.")
     public void onCreate(Player player, int numberOfTeams, String matchTypeStr) {
+        // Cooldown if no bypass
+        if (!player.hasPermission("aquila.tournament.nocooldown")) {
+            TournamentCooldownService cds = Services.loadIfPresent(TournamentCooldownService.class);
+            if (!cds.canCreate(player.getUniqueId())) {
+                long remain = cds.getRemainingSeconds(player.getUniqueId());
+                player.sendMessage(Text.translate("&cYou must wait &f" + remain + "s &cbefore creating another tournament."));
+                return;
+            }
+        }
         MatchType matchType;
         try {
             matchType = MatchType.valueOf(matchTypeStr);
@@ -64,6 +74,14 @@ public class TournamentCommand extends BaseCommand {
     @CommandCompletion("@numbers @modes")
     @Description("Create a new guild tournament.")
     public void onCreateGuild(Player player, int numberOfTeams, String matchTypeStr) {
+        if (!player.hasPermission("aquila.tournament.nocooldown")) {
+            TournamentCooldownService cds = Services.loadIfPresent(TournamentCooldownService.class);
+            if (!cds.canCreate(player.getUniqueId())) {
+                long remain = cds.getRemainingSeconds(player.getUniqueId());
+                player.sendMessage(Text.translate("&cYou must wait &f" + remain + "s &cbefore creating another tournament."));
+                return;
+            }
+        }
         MatchType matchType;
         try {
             matchType = MatchType.valueOf(matchTypeStr);
@@ -79,6 +97,24 @@ public class TournamentCommand extends BaseCommand {
 
         // Use existing TournamentGamemodeMenu but pass an additional parameter to indicate it's a guild tournament
         new TournamentGamemodeMenu(player, numberOfTeams, matchType, true).open();
+
+    }
+
+    @Subcommand("setcreatecooldown")
+    @CommandPermission("aquila.tournament.setcooldown")
+    @Description("Set tournament create cooldown in seconds")
+    public void onSetCooldown(CommandSender sender, long seconds) {
+        Services.loadIfPresent(TournamentCooldownService.class).setCooldownSeconds(seconds);
+        sender.sendMessage(Text.translate("&aTournament create cooldown set to &f" + seconds + "s&a."));
+    }
+
+    @Subcommand("getcreatecooldown")
+    @CommandPermission("aquila.tournament.setcooldown")
+    @Description("Get current tournament create cooldown in seconds")
+    public void onGetCooldown(CommandSender sender) {
+        TournamentCooldownService cds = Services.loadIfPresent(TournamentCooldownService.class);
+        long cooldown = cds.getCooldownSeconds();
+        sender.sendMessage(Text.translate("&aCurrent tournament create cooldown is &f" + cooldown + "s&a."));
     }
 
     @Subcommand("leave")
