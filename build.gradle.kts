@@ -37,6 +37,11 @@ dependencies {
     implementation(fileTree("../libs"))
 
     implementation("redis.clients:jedis:5.2.0")
+
+    compileOnly("com.github.decentsoftware-eu:decentholograms:2.9.6")
+
+    // NBT API for tagging hotbar items
+    compileOnly("de.tr7zw:item-nbt-api-plugin:2.15.1")
 }
 
 java {
@@ -50,6 +55,7 @@ tasks.compileJava {
 
 tasks.shadowJar {
     relocate("gg.supervisor", "me.whitehatd.supervisor")
+    relocate("de.tr7zw.changeme.nbtapi", "me.whitehatd.nbtapi")
     //destinationDirectory.set(file("C:\\Users\\alexc\\Desktop\\spigot 1.21\\plugins"))
     archiveFileName.set("Aquila-Queue-${project.version}.jar")
 

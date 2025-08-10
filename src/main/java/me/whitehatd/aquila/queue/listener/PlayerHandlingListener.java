@@ -2,8 +2,10 @@ package me.whitehatd.aquila.queue.listener;
 
 import gg.supervisor.core.annotation.Component;
 import gg.supervisor.core.util.Services;
+import org.bukkit.Bukkit;
 import lombok.extern.slf4j.Slf4j;
 import me.whitehatd.aquila.queue.bridge.player.PlayerData;
+import me.whitehatd.aquila.queue.holograms.HologramService;
 import me.whitehatd.aquila.queue.bridge.player.PlayerRepository;
 import me.whitehatd.aquila.queue.manager.QueueManager;
 import me.whitehatd.aquila.queue.manager.tournament.TournamentManager;
@@ -31,6 +33,7 @@ public class PlayerHandlingListener implements Listener {
     @EventHandler
     public void onPlayerActualJoin(PlayerJoinEvent event) {
         event.joinMessage(net.kyori.adventure.text.Component.text(""));
+        Services.loadIfPresent(HologramService.class).handlePlayerJoin(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -68,5 +71,10 @@ public class PlayerHandlingListener implements Listener {
         data.setOnArena(false);
         data.setLastSeen(System.currentTimeMillis());
         repo.save(playerId.toString(), data);
+
+        var player = Bukkit.getPlayer(playerId);
+        if (player != null) {
+            Services.loadIfPresent(HologramService.class).handlePlayerQuit(player);
+        }
     }
 }

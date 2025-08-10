@@ -5,3 +5,4 @@ author: WhitehatD
 version: 1.0
 depend:
   - LuckPerms
+  - NBTAPI

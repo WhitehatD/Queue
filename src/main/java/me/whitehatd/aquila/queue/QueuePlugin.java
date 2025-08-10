@@ -88,6 +88,8 @@ public class QueuePlugin extends JavaPlugin {
 
         Services.loadIfPresent(TournamentManager.class).shutdown();
 
+        Services.loadIfPresent(me.whitehatd.aquila.queue.holograms.HologramService.class).shutdown();
+
         redisPublisher.shutdown();
 
         getLogger().info("Queue Plugin disabled.");
